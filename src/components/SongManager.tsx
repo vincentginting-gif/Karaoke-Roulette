@@ -46,7 +46,7 @@ export function SongManager({
   excludedIds,
   onToggleExclude,
 }: SongManagerProps) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const activeCount = tracks.length - excludedIds.size
   const totalLabel = formatTotal(tracks, t('sm.min'), t('sm.hour'))
 
@@ -70,11 +70,11 @@ export function SongManager({
     const cmp = (a: { t: Track; i: number }, b: { t: Track; i: number }): number => {
       switch (sortKey) {
         case 'title':
-          return a.t.title.localeCompare(b.t.title, 'de', { sensitivity: 'base' })
+          return a.t.title.localeCompare(b.t.title, lang, { sensitivity: 'base' })
         case 'artist':
-          return a.t.artist.localeCompare(b.t.artist, 'de', { sensitivity: 'base' })
+          return a.t.artist.localeCompare(b.t.artist, lang, { sensitivity: 'base' })
         case 'album':
-          return a.t.album.localeCompare(b.t.album, 'de', { sensitivity: 'base' })
+          return a.t.album.localeCompare(b.t.album, lang, { sensitivity: 'base' })
         case 'duration':
           return (a.t.durationMs || 0) - (b.t.durationMs || 0)
         case 'pool': {
@@ -89,13 +89,13 @@ export function SongManager({
     return withIdx
       .sort((a, b) => cmp(a, b) || a.i - b.i)
       .map((x) => x.t)
-  }, [tracks, query, sortKey, excludedIds])
+  }, [tracks, query, sortKey, excludedIds, lang])
 
   return (
     <section className="stage sp-view fade-in">
       <header className="sp-header">
         <div className="sp-cover-wrap">
-          <AlbumCover url={playlist.imageUrl} alt={playlist.name} className="sp-cover" />
+          <AlbumCover url={playlist.imageUrl} alt={playlist.name} className="sp-cover" decorative />
         </div>
         <div className="sp-header-info">
           <span className="sp-kicker">{t('home.playlist')}</span>
@@ -151,7 +151,7 @@ export function SongManager({
         </label>
       </div>
 
-      <div className="sp-list" role="list">
+      <div className="sp-list" role="group" aria-label={t('sm.hint')}>
         <div className="sp-row sp-row-head" aria-hidden="true">
           <span className="sp-col-idx">#</span>
           <span className="sp-col-title">{t('sm.colTitle')}</span>
@@ -167,7 +167,10 @@ export function SongManager({
           return (
             <div
               key={track.id}
-              role="listitem"
+              // Zeile = Schalter „im Pool ja/nein" (für Screenreader + Tastatur)
+              role="checkbox"
+              aria-checked={!excluded}
+              aria-label={`${track.title} – ${track.artist}`}
               className={`sp-row sp-track${excluded ? ' sp-track-excluded' : ''}`}
               onClick={() => onToggleExclude(track.id)}
               onKeyDown={(e) => {
@@ -183,7 +186,7 @@ export function SongManager({
                 <span className="sp-idx-num">{i + 1}</span>
               </span>
               <span className="sp-col-title sp-title-cell">
-                <AlbumCover url={track.coverUrl} alt={track.title} className="sp-track-cover" />
+                <AlbumCover url={track.coverUrl} alt={track.title} className="sp-track-cover" decorative />
                 <span className="sp-track-text">
                   <span className="sp-track-name">{track.title}</span>
                   <span className="sp-track-artist">{track.artist}</span>

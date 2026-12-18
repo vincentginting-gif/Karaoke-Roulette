@@ -22,10 +22,132 @@ export const translations: Record<string, Entry> = {
   },
   'common.back': { de: 'Zurück', en: 'Back', ko: '뒤로' },
   'common.toPlaylists': { de: 'Zu Playlists', en: 'To playlists', ko: '플레이리스트로' },
-  'common.done': { de: 'Fertig', en: 'Done', ko: '완료' },
   'common.loading': { de: 'Lädt…', en: 'Loading…', ko: '불러오는 중…' },
   'common.add': { de: 'Hinzufügen', en: 'Add', ko: '추가' },
   'common.song': { de: 'Song', en: 'song', ko: '곡' },
+  // ── Fehlermeldungen Spotify-Anbindung / Anmeldung ──
+  'err.spNotConnected': { de: 'Nicht mit Spotify verbunden.', en: 'Not connected to Spotify.', ko: 'Spotify에 연결되어 있지 않아요.' },
+  'err.spNetwork': {
+    de: 'Netzwerkfehler bei der Verbindung zu Spotify.',
+    en: 'Network error while connecting to Spotify.',
+    ko: 'Spotify 연결 중 네트워크 오류가 발생했어요.',
+  },
+  'err.spSession': {
+    de: 'Sitzung abgelaufen. Bitte erneut mit Spotify verbinden.',
+    en: 'Session expired. Please connect to Spotify again.',
+    ko: '세션이 만료됐어요. Spotify에 다시 연결해 주세요.',
+  },
+  'err.spForbidden': { de: 'Zugriff von Spotify verweigert (403).', en: 'Spotify denied access (403).', ko: 'Spotify가 접근을 거부했어요 (403).' },
+  'err.spNotFound': { de: 'Bei Spotify nicht gefunden (404).', en: 'Not found on Spotify (404).', ko: 'Spotify에서 찾을 수 없어요 (404).' },
+  'err.spTooMany': {
+    de: 'Zu viele Anfragen an Spotify. Bitte kurz warten und erneut versuchen.',
+    en: 'Too many requests to Spotify. Please wait a moment and try again.',
+    ko: 'Spotify 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.',
+  },
+  'err.spFailed': {
+    de: 'Spotify-Anfrage fehlgeschlagen (Status {status}).',
+    en: 'Spotify request failed (status {status}).',
+    ko: 'Spotify 요청 실패 (상태 {status}).',
+  },
+  'err.spWriteFailed': {
+    de: 'Spotify-Schreibanfrage fehlgeschlagen (Status {status}).',
+    en: 'Spotify write request failed (status {status}).',
+    ko: 'Spotify 쓰기 요청 실패 (상태 {status}).',
+  },
+  'err.spWriteBlocked': {
+    de: 'Spotify verweigert den Schreibzugriff (403). Das ist eine Plattform-Regel, kein Berechtigungsfehler: Apps im „Development Mode“ dürfen seit Ende 2024 KEINE Playlists mehr anlegen oder ändern – unabhängig von den Scopes. Voller Schreibzugriff bräuchte den „Extended Quota Mode“, den Spotify nur noch an Firmen vergibt. Nutze stattdessen „Direkt hier rollen“ – die konvertierten Songs kannst du sofort im Roulette verwenden, ganz ohne Playlist-Erstellung.',
+    en: 'Spotify refuses write access (403). This is a platform rule, not a permissions error: since late 2024, apps in “Development Mode” can no longer create or change playlists, whatever the scopes. Full write access would need “Extended Quota Mode”, which Spotify only grants to companies. Use “Spin right here” instead – the converted songs work in the roulette straight away, no playlist needed.',
+    ko: 'Spotify가 쓰기 접근을 거부했어요 (403). 권한 오류가 아니라 플랫폼 규칙이에요: 2024년 말부터 “Development Mode” 앱은 범위와 상관없이 플레이리스트를 만들거나 바꿀 수 없어요. 전체 쓰기 권한은 기업에만 주어지는 “Extended Quota Mode”가 필요해요. 대신 “여기서 바로 돌리기”를 쓰세요 – 변환된 노래를 플레이리스트 없이 바로 룰렛에 쓸 수 있어요.',
+  },
+  'err.spMinPopularity': {
+    de: 'Für „{genre}“ gibt es Treffer, aber keine mit Beliebtheit ≥ {min}. Zieh den Beliebtheits-Regler weiter nach unten.',
+    en: 'There are results for “{genre}”, but none with popularity ≥ {min}. Move the popularity slider further down.',
+    ko: '“{genre}” 결과는 있지만 인기도 ≥ {min}인 곡은 없어요. 인기도 슬라이더를 더 낮춰 보세요.',
+  },
+  'err.spNoCatalog': {
+    de: 'Spotify liefert für diese App keine Katalog-Suchergebnisse. Das ist eine Einschränkung des Development Mode – der Entdecken-Modus benötigt „Extended Quota Mode“ (im Spotify-Dashboard beantragbar). Playlists funktionieren weiter.',
+    en: 'Spotify returns no catalog search results for this app. That’s a Development Mode limitation – discover mode needs “Extended Quota Mode” (requestable in the Spotify dashboard). Playlists keep working.',
+    ko: 'Spotify가 이 앱에 카탈로그 검색 결과를 주지 않아요. Development Mode의 제한이에요 – 탐색 모드는 “Extended Quota Mode”(Spotify 대시보드에서 신청)가 필요해요. 플레이리스트는 계속 작동해요.',
+  },
+  'err.spNeedEntry': { de: 'Bitte mindestens einen Eintrag angeben.', en: 'Please enter at least one item.', ko: '최소 한 개를 입력해 주세요.' },
+  'err.spTheseArtists': { de: 'diese Artists', en: 'these artists', ko: '이 아티스트들' },
+  'err.spTheseAlbums': { de: 'diese Alben', en: 'these albums', ko: '이 앨범들' },
+  'err.spArtistNone': {
+    de: 'Für {who} wurden keine Songs gefunden. Prüfe die Schreibweise. Hinweis: Der Artist-Modus nutzt die Spotify-Katalog-Suche – im Development Mode kann diese eingeschränkt sein (dann hilft „Extended Quota Mode“ im Dashboard).',
+    en: 'No songs found for {who}. Check the spelling. Note: artist mode uses Spotify’s catalog search, which can be restricted in Development Mode (“Extended Quota Mode” in the dashboard helps).',
+    ko: '{who}의 노래를 찾지 못했어요. 철자를 확인하세요. 참고: 아티스트 모드는 Spotify 카탈로그 검색을 쓰며 Development Mode에서는 제한될 수 있어요 (대시보드의 “Extended Quota Mode”가 도움이 돼요).',
+  },
+  'err.spAlbumNone': {
+    de: 'Für {who} wurden keine Songs gefunden. Prüfe die Schreibweise (Tipp: „Album – Artist“ hilft bei häufigen Titeln). Der Album-Modus nutzt die Spotify-Katalog-Suche und kann im Development Mode eingeschränkt sein.',
+    en: 'No songs found for {who}. Check the spelling (tip: “Album – Artist” helps with common titles). Album mode uses Spotify’s catalog search and can be restricted in Development Mode.',
+    ko: '{who}의 노래를 찾지 못했어요. 철자를 확인하세요 (팁: 흔한 제목은 “앨범 – 아티스트”가 도움이 돼요). 앨범 모드는 Spotify 카탈로그 검색을 쓰며 Development Mode에서는 제한될 수 있어요.',
+  },
+  'err.spNotOwner': {
+    de: '»{name}« gehört nicht deinem Konto. Seit der Spotify-Migration (Feb. 2026) lassen sich nur noch Playlists laden, die du selbst erstellt hast (oder bei denen du Mitbearbeiter bist). Bitte wähle eine eigene Playlist.',
+    en: '“{name}” doesn’t belong to your account. Since Spotify’s migration (Feb 2026), only playlists you created (or collaborate on) can be loaded. Please pick one of your own playlists.',
+    ko: '“{name}”은(는) 내 계정의 플레이리스트가 아니에요. Spotify 이전(2026년 2월) 이후로 직접 만들었거나 공동 편집 중인 플레이리스트만 불러올 수 있어요. 내 플레이리스트를 골라 주세요.',
+  },
+  'err.spLoadFailed': {
+    de: '»{name}« konnte nicht geladen werden ({status}). Falls das bei allen eigenen Playlists passiert: Ist dein Account im Spotify-Dashboard unter „User Management“ hinzugefügt? Danach „Spotify trennen“ und neu verbinden.',
+    en: '“{name}” couldn’t be loaded ({status}). If this happens with all your playlists: is your account added under “User Management” in the Spotify dashboard? Then disconnect Spotify and connect again.',
+    ko: '“{name}”을(를) 불러오지 못했어요 ({status}). 모든 플레이리스트에서 그렇다면: Spotify 대시보드의 “User Management”에 계정이 추가돼 있나요? 그런 다음 Spotify 연결을 끊고 다시 연결하세요.',
+  },
+  'err.authNoClientId': {
+    de: 'Keine Spotify Client-ID konfiguriert. Bitte VITE_SPOTIFY_CLIENT_ID in der .env setzen.',
+    en: 'No Spotify client ID configured. Please set VITE_SPOTIFY_CLIENT_ID in .env.',
+    ko: 'Spotify 클라이언트 ID가 설정되지 않았어요. .env에 VITE_SPOTIFY_CLIENT_ID를 설정하세요.',
+  },
+  'err.authCancelled': {
+    de: 'Spotify-Anmeldung abgebrochen oder fehlgeschlagen ({error}).',
+    en: 'Spotify sign-in was cancelled or failed ({error}).',
+    ko: 'Spotify 로그인이 취소되었거나 실패했어요 ({error}).',
+  },
+  'err.authNoCode': { de: 'Kein Autorisierungs-Code von Spotify erhalten.', en: 'No authorization code received from Spotify.', ko: 'Spotify에서 인증 코드를 받지 못했어요.' },
+  'err.authNoVerifier': {
+    de: 'Anmeldedaten fehlen. Bitte den Login erneut starten.',
+    en: 'Sign-in data is missing. Please start the login again.',
+    ko: '로그인 정보가 없어요. 다시 로그인해 주세요.',
+  },
+  'err.authNetwork': {
+    de: 'Netzwerkfehler beim Anmelden. Bitte Verbindung prüfen.',
+    en: 'Network error while signing in. Please check your connection.',
+    ko: '로그인 중 네트워크 오류가 발생했어요. 연결을 확인하세요.',
+  },
+  'err.authExchange': {
+    de: 'Token-Austausch mit Spotify fehlgeschlagen{hint}',
+    en: 'Token exchange with Spotify failed{hint}',
+    ko: 'Spotify 토큰 교환에 실패했어요{hint}',
+  },
+  'err.authHintGrant': {
+    de: ' (Code bereits benutzt oder abgelaufen – bitte Login einfach erneut starten.)',
+    en: ' (code already used or expired – just start the login again.)',
+    ko: ' (코드가 이미 사용됐거나 만료됐어요 – 다시 로그인하세요.)',
+  },
+  'err.authHintRedirect': {
+    de: ' (Redirect-URI stimmt nicht mit dem Spotify-Dashboard überein – die Callback-Adresse muss dort exakt eingetragen sein.)',
+    en: ' (redirect URI doesn’t match the Spotify dashboard – the callback address must be entered there exactly.)',
+    ko: ' (리디렉션 URI가 Spotify 대시보드와 일치하지 않아요 – 콜백 주소를 정확히 입력해야 해요.)',
+  },
+  'err.authHintClient': {
+    de: ' (Client-ID falsch – VITE_SPOTIFY_CLIENT_ID prüfen.)',
+    en: ' (wrong client ID – check VITE_SPOTIFY_CLIENT_ID.)',
+    ko: ' (클라이언트 ID가 틀려요 – VITE_SPOTIFY_CLIENT_ID를 확인하세요.)',
+  },
+  'err.authRefreshNetwork': {
+    de: 'Netzwerkfehler beim Erneuern der Sitzung.',
+    en: 'Network error while renewing the session.',
+    ko: '세션 갱신 중 네트워크 오류가 발생했어요.',
+  },
+  'err.authFailed': { de: 'Anmeldung fehlgeschlagen.', en: 'Sign-in failed.', ko: '로그인에 실패했어요.' },
+  'err.unexpected': { de: 'Ein unerwarteter Fehler ist aufgetreten.', en: 'An unexpected error occurred.', ko: '예기치 못한 오류가 발생했어요.' },
+  'err.guestUnavailable': { de: 'Gast-Playlist ist nicht verfügbar.', en: 'The guest playlist isn’t available.', ko: '게스트 플레이리스트를 사용할 수 없어요.' },
+  'owner.catalog': { de: 'Spotify-Katalog', en: 'Spotify catalog', ko: 'Spotify 카탈로그' },
+  'owner.converted': { de: 'Konvertiert', en: 'Converted', ko: '변환됨' },
+  'owner.guest': { de: 'Gast', en: 'Guest', ko: '게스트' },
+  'source.artistsN': { de: '{n} Artists', en: '{n} artists', ko: '아티스트 {n}명' },
+  'source.albumsN': { de: '{n} Alben', en: '{n} albums', ko: '앨범 {n}개' },
+  'convert.defaultName': { de: 'Konvertierte Songs', en: 'Converted songs', ko: '변환된 노래' },
+  'common.dismiss': { de: 'Meldung schließen', en: 'Dismiss message', ko: '알림 닫기' },
   'common.songs': { de: 'Songs', en: 'songs', ko: '곡' },
 
   // ── Homepage / Welcome ──
@@ -64,50 +186,12 @@ export const translations: Record<string, Entry> = {
   },
 
   // ── Verbinden ──
-  'connect.heading': { de: 'Verbinde Spotify', en: 'Connect Spotify', ko: 'Spotify 연결' },
-  'connect.text': {
-    de: 'Melde dich mit Spotify an, um deine Playlists zu laden. Es wird nur Lesezugriff auf deine Playlists angefragt – keine Wiedergabe, keine Änderungen.',
-    en: 'Sign in with Spotify to load your playlists. Only read access to your playlists is requested – no playback, no changes.',
-    ko: 'Spotify에 로그인하여 플레이리스트를 불러옵니다. 플레이리스트에 대한 읽기 권한만 요청하며 재생이나 변경은 하지 않습니다.',
-  },
-  'connect.button': { de: 'Mit Spotify verbinden', en: 'Connect with Spotify', ko: 'Spotify로 연결' },
 
   // ── Einrichtung fehlt ──
-  'config.heading': {
-    de: 'Fast fertig – kurze Einrichtung',
-    en: 'Almost there – quick setup',
-    ko: '거의 다 됐어요 – 간단한 설정',
-  },
-  'config.text': {
-    de: 'Es ist noch keine Spotify Client-ID hinterlegt. So richtest du sie ein:',
-    en: 'No Spotify Client ID is set yet. Here is how to set it up:',
-    ko: '아직 Spotify 클라이언트 ID가 설정되지 않았습니다. 설정 방법:',
-  },
-  'config.step1': {
-    de: 'Kopiere .env.example zu .env',
-    en: 'Copy .env.example to .env',
-    ko: '.env.example을 .env로 복사하세요',
-  },
-  'config.step2pre': {
-    de: 'Trage deine VITE_SPOTIFY_CLIENT_ID aus dem',
-    en: 'Enter your VITE_SPOTIFY_CLIENT_ID from the',
-    ko: '다음에서 VITE_SPOTIFY_CLIENT_ID를 입력하세요:',
-  },
-  'config.step2post': { de: 'ein', en: '', ko: '' },
-  'config.step3': {
-    de: 'Hinterlege die Redirect-URI http://127.0.0.1:5173/callback im Dashboard',
-    en: 'Add the redirect URI http://127.0.0.1:5173/callback in the dashboard',
-    ko: '대시보드에 리디렉션 URI http://127.0.0.1:5173/callback을 등록하세요',
-  },
-  'config.step4': { de: 'Dev-Server neu starten', en: 'Restart the dev server', ko: '개발 서버를 다시 시작하세요' },
-  'config.details': { de: 'Details stehen in der', en: 'Details are in the', ko: '자세한 내용은 다음 참고:' },
 
   // ── Startseite ──
   'home.spin': { de: 'Spin', en: 'Spin', ko: 'Spin' },
-  'home.changePlaylist': { de: 'Playlist wechseln', en: 'Change playlist', ko: '플레이리스트 변경' },
-  'home.manageSongs': { de: 'Songs verwalten', en: 'Manage songs', ko: '노래 관리' },
   'home.playlist': { de: 'Playlist', en: 'Playlist', ko: '플레이리스트' },
-  'home.change': { de: 'wechseln', en: 'change', ko: '변경' },
   'home.manage': { de: 'verwalten', en: 'manage', ko: '관리' },
   'home.managePlaylist': { de: 'Playlist verwalten', en: 'Manage playlist', ko: '플레이리스트 관리' },
   'home.remaining': {
@@ -170,11 +254,6 @@ export const translations: Record<string, Entry> = {
     en: 'Move a song list from Melon, YouTube Music & co. to Spotify.',
     ko: 'Melon, YouTube Music 등의 노래 목록을 Spotify로 옮기세요.',
   },
-  'convert.tip': {
-    de: 'Füge deine Songs ein – eine Zeile pro Song, z. B. „Dynamite – BTS“. Titel und Interpret dürfen mit „-“, „–“ oder Tab getrennt sein.',
-    en: 'Paste your songs – one per line, e.g. “Dynamite – BTS”. Title and artist may be separated by “-”, “–” or a tab.',
-    ko: '노래를 붙여넣으세요 – 한 줄에 한 곡, 예: “Dynamite – BTS”. 제목과 아티스트는 “-”, “–” 또는 탭으로 구분할 수 있어요.',
-  },
   'convert.placeholder': {
     de: 'Dynamite – BTS\nBlinding Lights – The Weeknd\nBruno Mars – Marry You, Adele – Hello\n…',
     en: 'Dynamite – BTS\nBlinding Lights – The Weeknd\nBruno Mars – Marry You, Adele – Hello\n…',
@@ -198,12 +277,6 @@ export const translations: Record<string, Entry> = {
   },
 
   // ── Offline-Gäste-Modus (kein Spotify) ──
-  'welcome.offline': { de: 'Ohne Spotify spielen', en: 'Play without Spotify', ko: 'Spotify 없이 플레이' },
-  'welcome.offlineHint': {
-    de: 'Kein Konto? Wähle eine fertige Karaoke-Playlist oder tippe eigene Songs ein – und leg los.',
-    en: 'No account? Pick a ready-made karaoke playlist or type your own songs – and go.',
-    ko: '계정이 없나요? 준비된 카라오케 플레이리스트를 고르거나 직접 노래를 입력하고 시작하세요.',
-  },
   'picker.offline.title': { de: 'Ohne Spotify', en: 'Without Spotify', ko: 'Spotify 없이' },
   'picker.offline.hint': {
     de: 'Fertige Karaoke-Playlists oder eigene Songs – ohne Login',
@@ -229,14 +302,8 @@ export const translations: Record<string, Entry> = {
   'offline.nameLabel': { de: 'Name der Playlist', en: 'Playlist name', ko: '플레이리스트 이름' },
   'offline.namePlaceholder': { de: 'Karaoke-Party', en: 'Karaoke party', ko: '노래방 파티' },
   'offline.defaultName': { de: 'Karaoke-Party', en: 'Karaoke party', ko: '노래방 파티' },
-  'offline.start': { de: 'Los spinnen', en: 'Start spinning', ko: '돌리기 시작' },
   'offline.loadingCovers': { de: 'Cover werden geladen…', en: 'Loading covers…', ko: '커버 불러오는 중…' },
   'offline.skipCovers': { de: 'Trotzdem spinnen', en: 'Spin anyway', ko: '그냥 돌리기' },
-  'offline.presetsIntro': {
-    de: 'Keine Idee? Fertige Listen laden (anhängbar):',
-    en: 'No idea? Load ready-made lists (stackable):',
-    ko: '아이디어가 없나요? 준비된 목록 불러오기 (추가 가능):',
-  },
   'offline.preset.top100': { de: 'Top 100 International', en: 'Top 100 International', ko: '인기 100 인터내셔널' },
   'offline.preset.de': { de: 'Deutsche Hits', en: 'German Hits', ko: '독일 히트' },
   'offline.preset.kpop': { de: 'K-Pop', en: 'K-Pop', ko: 'K-팝' },
@@ -251,7 +318,6 @@ export const translations: Record<string, Entry> = {
     ko: '플레이리스트를 골라 편하게 시작하세요 – 가입 없이.',
   },
   'offline.sectionReady': { de: 'Fertige Playlists', en: 'Ready-made playlists', ko: '준비된 플레이리스트' },
-  'offline.sectionOwn': { de: 'Deine eigene Liste', en: 'Your own list', ko: '나만의 목록' },
   'offline.sectionMine': { de: 'Meine Playlists', en: 'My playlists', ko: '내 플레이리스트' },
   'offline.newList': { de: 'Neue Playlist', en: 'New playlist', ko: '새 플레이리스트' },
   'offline.createTitle': { de: 'Playlist erstellen', en: 'Create playlist', ko: '플레이리스트 만들기' },
@@ -290,9 +356,19 @@ export const translations: Record<string, Entry> = {
     ko: '가져올 새 항목이 없습니다.',
   },
   'offline.importError': {
-    de: 'Datei konnte nicht gelesen werden.',
-    en: 'Could not read the file.',
-    ko: '파일을 읽을 수 없습니다.',
+    de: 'Das ist keine gültige Playlist-Sicherung (.json von „Sichern").',
+    en: 'That’s not a valid playlist backup (.json from “Back up”).',
+    ko: '올바른 플레이리스트 백업 파일(“백업”의 .json)이 아니에요.',
+  },
+  'offline.shareBroken': {
+    de: 'Der geteilte Link ist unvollständig oder beschädigt.',
+    en: 'The shared link is incomplete or damaged.',
+    ko: '공유 링크가 불완전하거나 손상되었어요.',
+  },
+  'offline.saveFailed': {
+    de: 'Speichern im Browser nicht möglich (Speicher voll oder privates Fenster).',
+    en: 'Couldn’t save in this browser (storage full or private window).',
+    ko: '이 브라우저에 저장할 수 없어요 (저장 공간 부족 또는 비공개 창).',
   },
   'offline.deleteConfirm': {
     de: 'Playlist „{name}“ wirklich löschen?',
@@ -308,7 +384,6 @@ export const translations: Record<string, Entry> = {
 
   // ── Party-Modus (live, mehrere Geräte) ──
   'party.barTitle': { de: 'Party-Modus – reihum singen', en: 'Party mode – take turns singing', ko: '파티 모드 – 돌아가며 노래' },
-  'party.start': { de: 'Party starten', en: 'Start party', ko: '파티 시작' },
   'party.startLocal': { de: 'Party auf diesem Gerät', en: 'Party on this device', ko: '이 기기에서 파티' },
   'party.startOnline': { de: 'Mehrere Geräte', en: 'Multiple devices', ko: '여러 기기' },
   'party.join': { de: 'Beitreten', en: 'Join', ko: '참가' },
@@ -329,7 +404,6 @@ export const translations: Record<string, Entry> = {
   'party.needNames': { de: 'Trag Namen ein, dann geht’s los.', en: 'Add some names to get started.', ko: '이름을 입력하면 시작할 수 있어요.' },
   'party.spin': { de: 'Spin!', en: 'Spin!', ko: '돌리기!' },
   'party.waitTurn': { de: '{name} ist dran …', en: '{name} is up …', ko: '{name} 차례 …' },
-  'party.waitTurnHint': { de: 'Warte, bis du dran bist.', en: 'Wait for your turn.', ko: '차례를 기다리세요.' },
   'party.players': { de: 'Mitspieler', en: 'Players', ko: '참가자' },
   'party.addName': { de: 'Name hinzufügen', en: 'Add name', ko: '이름 추가' },
   'party.namePlaceholder': { de: 'Name eintippen …', en: 'Type a name …', ko: '이름 입력 …' },
@@ -338,7 +412,6 @@ export const translations: Record<string, Entry> = {
     en: 'No phone of their own? Just add several names here.',
     ko: '휴대폰이 없나요? 여기에 여러 이름을 입력하세요.',
   },
-  'party.remove': { de: 'Entfernen', en: 'Remove', ko: '삭제' },
   'party.songs': { de: 'Songs', en: 'Songs', ko: '노래' },
   'party.addSong': { de: 'Song hinzufügen', en: 'Add song', ko: '노래 추가' },
   'party.songPlaceholder': { de: 'Titel – Interpret …', en: 'Title – Artist …', ko: '제목 – 아티스트 …' },
@@ -431,7 +504,6 @@ export const translations: Record<string, Entry> = {
     ko: '순서 자동 교정됨 (제목/아티스트 바뀜)',
   },
   'convert.otherMatches': { de: 'Andere Treffer', en: 'Other matches', ko: '다른 결과' },
-  'convert.create': { de: 'Playlist erstellen ({n})', en: 'Create playlist ({n})', ko: '플레이리스트 만들기 ({n})' },
   'convert.creating': { de: 'Erstelle Playlist…', en: 'Creating playlist…', ko: '플레이리스트 생성 중…' },
   'convert.doneTitle': { de: 'Fertig!', en: 'Done!', ko: '완료!' },
   'convert.doneText': {
@@ -449,7 +521,6 @@ export const translations: Record<string, Entry> = {
   'convert.noUser': { de: 'Spotify-Konto nicht erkannt. Bitte neu verbinden.', en: 'Spotify account not detected. Please reconnect.', ko: 'Spotify 계정을 확인할 수 없습니다. 다시 연결하세요.' },
 
   // ── Konverter – Erklärungen (Eingabe) ──
-  'convert.help.title': { de: "So funktioniert's", en: 'How it works', ko: '이용 방법' },
   'convert.help.1': {
     de: 'In deiner App (Melon, YouTube Music …) die Songs markieren und kopieren.',
     en: 'In your app (Melon, YouTube Music …) select and copy the songs.',
@@ -631,6 +702,11 @@ export const translations: Record<string, Entry> = {
   'result.kicker': { de: 'Dein Song 🎤', en: 'Your song 🎤', ko: '당신의 노래 🎤' },
   'result.open': { de: 'Auf Spotify öffnen', en: 'Open in Spotify', ko: 'Spotify에서 열기' },
   'result.again': { de: 'Spin', en: 'Spin', ko: 'Spin' },
+  'roulette.spinningSr': {
+    de: 'Das Roulette dreht – gleich steht dein Song fest.',
+    en: 'The roulette is spinning – your song is coming up.',
+    ko: '룰렛이 돌아가요 – 곧 노래가 정해져요.',
+  },
   'result.karaoke': { de: 'Karaoke-Video', en: 'Karaoke video', ko: '노래방 영상' },
   'result.karaokeAria': {
     de: 'Karaoke-Version von „{title}“ auf YouTube suchen',
@@ -638,7 +714,6 @@ export const translations: Record<string, Entry> = {
     ko: 'YouTube에서 “{title}” 노래방 버전 찾기',
   },
   'result.spotifyShort': { de: 'Spotify', en: 'Spotify', ko: 'Spotify' },
-  'result.switch': { de: 'Playlist wechseln', en: 'Change playlist', ko: '플레이리스트 변경' },
   'result.openElsewhere': {
     de: 'Auf anderer Plattform öffnen',
     en: 'Open on another platform',
@@ -675,13 +750,6 @@ export const translations: Record<string, Entry> = {
     de: 'Aktuell sind keine Songs als gezogen markiert',
     en: 'No songs are currently marked as drawn',
     ko: '현재 뽑힌 것으로 표시된 노래가 없습니다',
-  },
-  'settings.manage': { de: 'Songs verwalten', en: 'Manage songs', ko: '노래 관리' },
-  'settings.manageHint': { de: 'Songs aus dem Pool entfernen', en: 'Remove songs from the pool', ko: '풀에서 노래 제외' },
-  'settings.manageHintCount': {
-    de: 'Songs aus dem Pool entfernen ({n} entfernt)',
-    en: 'Remove songs from the pool ({n} removed)',
-    ko: '풀에서 노래 제외 ({n}곡 제외됨)',
   },
   'settings.disconnect': { de: 'Spotify trennen', en: 'Disconnect Spotify', ko: 'Spotify 연결 해제' },
   'settings.disconnectHint': {

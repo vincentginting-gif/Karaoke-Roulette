@@ -4,6 +4,21 @@ interface LogoProps {
   className?: string
 }
 
+// Einmal pro Seitenaufruf prüfen, ob es ein eigenes logo.png gibt
+// (nicht bei jedem Logo auf jedem Screen erneut anfragen).
+let pngProbe: Promise<boolean> | null = null
+function hasCustomLogo(): Promise<boolean> {
+  if (!pngProbe) {
+    pngProbe = new Promise((resolve) => {
+      const img = new Image()
+      img.onload = () => resolve(img.naturalWidth > 0)
+      img.onerror = () => resolve(false)
+      img.src = `${import.meta.env.BASE_URL}logo.png`
+    })
+  }
+  return pngProbe
+}
+
 /**
  * App-Logo: neon Mikrofon im Roulette-Ring (Cyan-Außenring, Magenta innen).
  *
@@ -15,9 +30,11 @@ export function Logo({ className }: LogoProps) {
   const [png, setPng] = useState(false)
 
   useEffect(() => {
-    const img = new Image()
-    img.onload = () => setPng(true)
-    img.src = `${import.meta.env.BASE_URL}logo.png`
+    let alive = true
+    void hasCustomLogo().then((ok) => alive && setPng(ok))
+    return () => {
+      alive = false
+    }
   }, [])
 
   if (png) {

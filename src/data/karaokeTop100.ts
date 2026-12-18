@@ -110,5 +110,3 @@ export const KARAOKE_TOP_100: string[] = [
   "Gangsta's Paradise - Coolio",
 ]
 
-/** Die Liste als fertiger Textblock (eine Zeile pro Song). */
-export const KARAOKE_TOP_100_TEXT = KARAOKE_TOP_100.join('\n')

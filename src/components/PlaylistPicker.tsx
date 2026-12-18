@@ -132,7 +132,7 @@ export function PlaylistPicker({
                 title={pl.isOwn ? pl.name : t('picker.foreign', { name: pl.name })}
               >
                 <div className="playlist-cover-wrap">
-                  <AlbumCover url={pl.imageUrl} alt={pl.name} className="playlist-cover" />
+                  <AlbumCover url={pl.imageUrl} alt={pl.name} className="playlist-cover" decorative />
                   {!pl.isOwn && <span className="playlist-badge">Spotify</span>}
                 </div>
                 <div className="playlist-info">

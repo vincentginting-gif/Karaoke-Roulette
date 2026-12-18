@@ -4,8 +4,9 @@ import { DiceIcon, SpotifyIcon } from './icons'
 
 interface WelcomeProps {
   connected: boolean
-  onConnect: () => void
-  onStart: () => void
+  /** Spotify-Login – fehlt, wenn die App ohne Spotify-Client-ID läuft. */
+  onConnect?: () => void
+  onStart?: () => void
   guestAvailable?: boolean
   onGuest?: () => void
   /** Offline-Modus starten (fertige Playlists / eigene Songs, kein Spotify). */
@@ -56,10 +57,12 @@ export function Welcome({ connected, onConnect, onStart, guestAvailable, onGuest
               {t('welcome.offlineStart')}
             </button>
           )}
-          <button className="btn btn-ghost welcome-spotify" onClick={onConnect}>
-            <SpotifyIcon className="btn-icon" />
-            {t('welcome.spotifyOptional')}
-          </button>
+          {onConnect && (
+            <button className="btn btn-ghost welcome-spotify" onClick={onConnect}>
+              <SpotifyIcon className="btn-icon" />
+              {t('welcome.spotifyOptional')}
+            </button>
+          )}
           {guestAvailable && onGuest && (
             <button className="btn btn-ghost" onClick={onGuest}>
               <DiceIcon className="btn-icon" />

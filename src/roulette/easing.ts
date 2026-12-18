@@ -16,10 +16,6 @@
  */
 // Monoton steigend, kein Überschwingen -> die Animation fährt sauber auf den
 // Zielpunkt zu und bleibt dort direkt stehen (kein Zurückfedern).
-export function easeOutQuint(t: number): number {
-  const clamped = Math.min(1, Math.max(0, t))
-  return 1 - Math.pow(1 - clamped, 5)
-}
 
 /**
  * Easing im Stil eines CS:GO-"Case Opening":

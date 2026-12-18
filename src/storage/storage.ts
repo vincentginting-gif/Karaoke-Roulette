@@ -20,7 +20,8 @@ const KEYS = {
   albumLimit: 'kr.albums.limit',
 } as const
 
-function safeGet(key: string): string | null {
+/** localStorage lesen – blockierter/defekter Speicher liefert null statt Absturz. */
+export function lsGet(key: string): string | null {
   try {
     return localStorage.getItem(key)
   } catch {
@@ -28,13 +29,26 @@ function safeGet(key: string): string | null {
   }
 }
 
-function safeSet(key: string, value: string): void {
+/** localStorage schreiben – false, wenn Speicher voll/deaktiviert (App läuft weiter). */
+export function lsSet(key: string, value: string): boolean {
   try {
     localStorage.setItem(key, value)
+    return true
   } catch {
-    // localStorage kann voll/deaktiviert sein -> App läuft trotzdem weiter.
+    return false
   }
 }
+
+export function lsRemove(key: string): void {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    /* ignore */
+  }
+}
+
+const safeGet = lsGet
+const safeSet = lsSet
 
 // ── Aktive Playlist ──────────────────────────────────────────
 
@@ -52,13 +66,6 @@ export function loadActivePlaylist(): Playlist | null {
   }
 }
 
-export function clearActivePlaylist(): void {
-  try {
-    localStorage.removeItem(KEYS.activePlaylist)
-  } catch {
-    /* ignore */
-  }
-}
 
 // ── Bereits gezogene Songs (No-Repeat) ───────────────────────
 

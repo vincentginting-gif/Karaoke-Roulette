@@ -13,6 +13,7 @@ import type {
   SpotifySearchResponse,
   Track,
 } from './types'
+import { tr } from '../i18n/i18n'
 
 const API_BASE = 'https://api.spotify.com/v1'
 
@@ -36,7 +37,7 @@ async function apiFetch<T>(path: string): Promise<T> {
   try {
     token = await getValidAccessToken()
   } catch {
-    throw new ApiError('Nicht mit Spotify verbunden.', true)
+    throw new ApiError(tr('err.spNotConnected'), true)
   }
 
   let res: Response
@@ -45,7 +46,7 @@ async function apiFetch<T>(path: string): Promise<T> {
       headers: { Authorization: `Bearer ${token}` },
     })
   } catch {
-    throw new ApiError('Netzwerkfehler bei der Verbindung zu Spotify.')
+    throw new ApiError(tr('err.spNetwork'))
   }
 
   if (res.ok) {
@@ -59,22 +60,18 @@ async function apiFetch<T>(path: string): Promise<T> {
   if (res.status === 401) {
     // Token ungültig -> Sitzung verwerfen.
     clearTokens()
-    throw new ApiError('Sitzung abgelaufen. Bitte erneut mit Spotify verbinden.', true, 401)
+    throw new ApiError(tr('err.spSession'), true, 401)
   }
   if (res.status === 403) {
-    throw new ApiError('Zugriff von Spotify verweigert (403).', false, 403)
+    throw new ApiError(tr('err.spForbidden'), false, 403)
   }
   if (res.status === 404) {
-    throw new ApiError('Ressource bei Spotify nicht gefunden (404).', false, 404)
+    throw new ApiError(tr('err.spNotFound'), false, 404)
   }
   if (res.status === 429) {
-    throw new ApiError(
-      'Zu viele Anfragen an Spotify. Bitte kurz warten und erneut versuchen.',
-      false,
-      429,
-    )
+    throw new ApiError(tr('err.spTooMany'), false, 429)
   }
-  throw new ApiError(`Spotify-Anfrage fehlgeschlagen (Status ${res.status}).`, false, res.status)
+  throw new ApiError(tr('err.spFailed', { status: res.status }), false, res.status)
 }
 
 /**
@@ -86,7 +83,7 @@ async function apiSend<T>(path: string, method: 'POST' | 'PUT', body: unknown): 
   try {
     token = await getValidAccessToken()
   } catch {
-    throw new ApiError('Nicht mit Spotify verbunden.', true)
+    throw new ApiError(tr('err.spNotConnected'), true)
   }
 
   let res: Response
@@ -100,7 +97,7 @@ async function apiSend<T>(path: string, method: 'POST' | 'PUT', body: unknown): 
       body: JSON.stringify(body),
     })
   } catch {
-    throw new ApiError('Netzwerkfehler bei der Verbindung zu Spotify.')
+    throw new ApiError(tr('err.spNetwork'))
   }
 
   if (res.ok) {
@@ -114,24 +111,15 @@ async function apiSend<T>(path: string, method: 'POST' | 'PUT', body: unknown): 
 
   if (res.status === 401) {
     clearTokens()
-    throw new ApiError('Sitzung abgelaufen. Bitte erneut mit Spotify verbinden.', true, 401)
+    throw new ApiError(tr('err.spSession'), true, 401)
   }
   if (res.status === 403) {
-    throw new ApiError(
-      'Spotify verweigert den Schreibzugriff (403). Das ist eine Plattform-Regel, ' +
-        'kein Berechtigungsfehler: Apps im „Development Mode“ dürfen seit Ende 2024 ' +
-        'KEINE Playlists mehr anlegen oder ändern – unabhängig von den Scopes. Voller ' +
-        'Schreibzugriff bräuchte den „Extended Quota Mode“, den Spotify nur noch an ' +
-        'Firmen vergibt. Nutze stattdessen „Direkt hier rollen“ – die konvertierten ' +
-        'Songs kannst du sofort im Roulette verwenden, ganz ohne Playlist-Erstellung.',
-      false,
-      403,
-    )
+    throw new ApiError(tr('err.spWriteBlocked'), false, 403)
   }
   if (res.status === 429) {
-    throw new ApiError('Zu viele Anfragen an Spotify. Bitte kurz warten.', false, 429)
+    throw new ApiError(tr('err.spTooMany'), false, 429)
   }
-  throw new ApiError(`Spotify-Schreibanfrage fehlgeschlagen (Status ${res.status}).`, false, res.status)
+  throw new ApiError(tr('err.spWriteFailed', { status: res.status }), false, res.status)
 }
 
 /** Liefert die Spotify-User-ID des angemeldeten Nutzers (für Besitz-Erkennung). */
@@ -350,16 +338,9 @@ export async function searchTracksByGenre(
     return [...allRaw.values()]
   }
   if (allRaw.size > 0) {
-    throw new ApiError(
-      `Für „${genreQuery}“ gibt es Treffer, aber keine mit Beliebtheit ≥ ${minPopularity}. ` +
-        `Zieh den Beliebtheits-Regler weiter nach unten.`,
-    )
+    throw new ApiError(tr('err.spMinPopularity', { genre: genreQuery, min: minPopularity }))
   }
-  throw new ApiError(
-    'Spotify liefert für diese App keine Katalog-Suchergebnisse. Das ist eine ' +
-      'Einschränkung des Development Mode – der Entdecken-Modus benötigt „Extended ' +
-      'Quota Mode“ (im Spotify-Dashboard beantragbar). Playlists funktionieren weiter.',
-  )
+  throw new ApiError(tr('err.spNoCatalog'))
 }
 
 /** Zufällige n Elemente (Fisher-Yates). n <= 0 gibt alle unverändert zurück. */
@@ -413,7 +394,7 @@ async function searchTracksByField(
   matches: (t: SpotifyRawTrack, label: string) => boolean,
 ): Promise<Track[]> {
   const labels = rawLabels.map((a) => a.trim()).filter(Boolean)
-  if (labels.length === 0) throw new ApiError('Bitte mindestens einen Eintrag angeben.')
+  if (labels.length === 0) throw new ApiError(tr('err.spNeedEntry'))
 
   // Anfragen begrenzen; bei einem knappen Limit reichen weniger Seiten.
   let pagesPer = labels.length > 3 ? 6 : 10
@@ -465,10 +446,7 @@ export async function searchTracksByArtist(
   )
   if (tracks.length === 0) {
     throw new ApiError(
-      `Für ${artists.length > 1 ? 'diese Artists' : `„${artists[0] ?? ''}“`} wurden keine ` +
-        `Songs gefunden. Prüfe die Schreibweise. Hinweis: Der Artist-Modus nutzt die ` +
-        `Spotify-Katalog-Suche – im Development Mode kann diese eingeschränkt sein ` +
-        `(dann hilft „Extended Quota Mode“ im Dashboard).`,
+      tr('err.spArtistNone', { who: artists.length > 1 ? tr('err.spTheseArtists') : `„${artists[0] ?? ''}“` }),
     )
   }
   return tracks
@@ -497,10 +475,7 @@ export async function searchTracksByAlbum(
   )
   if (tracks.length === 0) {
     throw new ApiError(
-      `Für ${albums.length > 1 ? 'diese Alben' : `„${albums[0] ?? ''}“`} wurden keine ` +
-        `Songs gefunden. Prüfe die Schreibweise (Tipp: „Album – Artist“ hilft bei ` +
-        `häufigen Titeln). Der Album-Modus nutzt die Spotify-Katalog-Suche und kann ` +
-        `im Development Mode eingeschränkt sein.`,
+      tr('err.spAlbumNone', { who: albums.length > 1 ? tr('err.spTheseAlbums') : `„${albums[0] ?? ''}“` }),
     )
   }
   return tracks
@@ -573,17 +548,13 @@ function describeTrackError(e: unknown, playlist: Playlist): unknown {
   if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
     if (!playlist.isOwn) {
       return new ApiError(
-        `»${playlist.name}« gehört nicht deinem Konto. Seit der Spotify-Migration ` +
-          `(Feb. 2026) lassen sich nur noch Playlists laden, die du selbst erstellt hast ` +
-          `(oder bei denen du Mitbearbeiter bist). Bitte wähle eine eigene Playlist.`,
+        tr('err.spNotOwner', { name: playlist.name }),
         false,
         e.status,
       )
     }
     return new ApiError(
-      `»${playlist.name}« konnte nicht geladen werden (${e.status}). Falls das bei allen ` +
-        `eigenen Playlists passiert: Ist dein Account im Spotify-Dashboard unter ` +
-        `„User Management“ hinzugefügt? Danach „Spotify trennen“ und neu verbinden.`,
+      tr('err.spLoadFailed', { name: playlist.name, status: e.status }),
       false,
       e.status,
     )

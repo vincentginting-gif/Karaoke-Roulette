@@ -3,6 +3,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useState } from 'react'
+import { tr } from '../i18n/i18n'
 import {
   AuthError,
   clearTokens,
@@ -38,7 +39,7 @@ export function useAuth(): UseAuth {
         } catch (e) {
           if (!cancelled) {
             setStatus('disconnected')
-            setError(e instanceof AuthError ? e.message : 'Anmeldung fehlgeschlagen.')
+            setError(e instanceof AuthError ? e.message : tr('err.authFailed'))
           }
         } finally {
           // URL säubern (Code aus der Adresszeile entfernen).

@@ -195,12 +195,19 @@ export function Roulette({ strip, winnerIndex, soundEnabled, surprise, rarity, s
   return (
     <section className="stage stage-center roulette fade-in">
       {singer ? (
-        <p className="roulette-singer">🎤 {t('party.singerUp', { name: singer })}</p>
+        <p className="roulette-singer">
+          <span aria-hidden="true">🎤 </span>
+          {t('party.singerUp', { name: singer })}
+        </p>
       ) : (
         <p className="roulette-hint">{surprise ? t('roulette.surprise') : t('roulette.which')}</p>
       )}
 
-      <div className="roulette-viewport" ref={viewportRef}>
+      {/* Screenreader: nur „dreht…" ansagen, nicht 55 vorbeiziehende Karten. */}
+      <p className="sr-only" role="status">
+        {t('roulette.spinningSr')}
+      </p>
+      <div className="roulette-viewport" ref={viewportRef} aria-hidden="true">
         {/* Fester Marker in der Mitte: eine saubere Linie mit bündigen Pfeilen */}
         <div className="roulette-marker" aria-hidden="true">
           <span className="marker-arrow marker-arrow-top" />
@@ -232,7 +239,7 @@ export function Roulette({ strip, winnerIndex, soundEnabled, surprise, rarity, s
             ) : (
               <article className="song-card" data-rarity={rarity} key={i}>
                 <div className="song-card-slab">
-                  <AlbumCover url={track.coverUrl} alt={track.title} className="song-card-cover" />
+                  <AlbumCover url={track.coverUrl} alt={track.title} className="song-card-cover" decorative />
                 </div>
                 <div className="song-card-info">
                   <span className="song-card-title">{track.title}</span>

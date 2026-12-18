@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './hooks/useAuth'
 import { isConfigured } from './spotify/auth'
 import {
@@ -13,7 +13,7 @@ import {
 } from './spotify/api'
 import type { Playlist, Track } from './spotify/types'
 import { parseImportedJson, parseList, type ParsedLine } from './spotify/convert'
-import { prefetchCovers } from './spotify/itunes'
+import { coverAt, prefetchCovers } from './spotify/itunes'
 import {
   addUserPlaylist,
   buildShareLink,
@@ -43,32 +43,40 @@ import {
   saveArtistNames,
   saveDrawnIds,
   saveExcludedIds,
+  lsGet,
+  lsSet,
 } from './storage/storage'
 import { buildStrip, pickWinner, WINNER_INDEX } from './roulette/engine'
 import { unlockAudio } from './roulette/audio'
 import { GUEST_ID, loadGuestPlaylist } from './guest/guest'
 
-import { ConfigNeeded } from './components/ConfigNeeded'
 import { Welcome } from './components/Welcome'
-import { PlaylistPicker } from './components/PlaylistPicker'
 import { Home } from './components/Home'
 import { Roulette } from './components/Roulette'
 import { Result } from './components/Result'
 import { Spinner } from './components/Spinner'
 import { ErrorToast } from './components/ErrorToast'
 import { SettingsPanel } from './components/SettingsPanel'
-import { SongManager } from './components/SongManager'
-import { DiscoverPicker } from './components/DiscoverPicker'
-import { ChipQueryPicker } from './components/ChipQueryPicker'
-import { PlaylistConverter } from './components/PlaylistConverter'
 import { OfflineGuest, OfflineCustom } from './components/OfflineGuest'
-import { PartyLobby, PartyJoin, PartyTurn } from './components/PartyLobby'
 import { useParty } from './party/useParty'
 import { useLocalParty } from './party/localParty'
 import { partyHealth, toLocalTime } from './party/partyClient'
 import { LanguageSwitcher } from './components/LanguageSwitcher'
 import { GearIcon } from './components/icons'
-import { useI18n } from './i18n/i18n'
+import { tr, useI18n } from './i18n/i18n'
+
+// Selten genutzte Bereiche erst bei Bedarf laden (kleinerer Start-Download):
+// Spotify-Ansichten und der Party-Modus (inkl. QR-Code-Erzeugung).
+const PlaylistPicker = lazy(() => import('./components/PlaylistPicker').then((m) => ({ default: m.PlaylistPicker })))
+const SongManager = lazy(() => import('./components/SongManager').then((m) => ({ default: m.SongManager })))
+const DiscoverPicker = lazy(() => import('./components/DiscoverPicker').then((m) => ({ default: m.DiscoverPicker })))
+const ChipQueryPicker = lazy(() => import('./components/ChipQueryPicker').then((m) => ({ default: m.ChipQueryPicker })))
+const PlaylistConverter = lazy(() =>
+  import('./components/PlaylistConverter').then((m) => ({ default: m.PlaylistConverter })),
+)
+const PartyLobby = lazy(() => import('./components/PartyLobby').then((m) => ({ default: m.PartyLobby })))
+const PartyJoin = lazy(() => import('./components/PartyLobby').then((m) => ({ default: m.PartyJoin })))
+const PartyTurn = lazy(() => import('./components/PartyLobby').then((m) => ({ default: m.PartyTurn })))
 
 type View =
   | 'home'
@@ -118,7 +126,7 @@ function makeDiscoverPlaylist(genre: Genre): Playlist {
     name: `${genre.emoji} ${genre.label}`,
     imageUrl: null,
     trackCount: 0,
-    ownerName: 'Spotify-Katalog',
+    ownerName: tr('owner.catalog'),
     ownerId: '',
     isOwn: true,
   }
@@ -128,7 +136,7 @@ function makeDiscoverPlaylist(genre: Genre): Playlist {
 function makeArtistPlaylist(names: string[]): Playlist {
   return {
     id: `${ARTIST_PREFIX}${names.join('|')}`,
-    name: names.length === 1 ? `🎙️ ${names[0]}` : `🎙️ ${names.length} Artists`,
+    name: names.length === 1 ? `🎙️ ${names[0]}` : `🎙️ ${tr('source.artistsN', { n: names.length })}`,
     imageUrl: null,
     trackCount: 0,
     ownerName: names.join(', '),
@@ -138,13 +146,13 @@ function makeArtistPlaylist(names: string[]): Playlist {
 }
 
 /** Baut eine synthetische "Playlist" für konvertierte Songs (aus dem Konverter). */
-function makeConvertPlaylist(name: string, count: number): Playlist {
+function makeConvertPlaylist(name: string, count: number, key?: string): Playlist {
   return {
-    id: `${CONVERT_PREFIX}${name}`,
+    id: `${CONVERT_PREFIX}${key ?? name}`,
     name,
     imageUrl: null,
     trackCount: count,
-    ownerName: 'Konvertiert',
+    ownerName: tr('owner.converted'),
     ownerId: '',
     isOwn: true,
   }
@@ -170,7 +178,7 @@ function makeGuestPlaylist(name: string): Playlist {
     name,
     imageUrl: null,
     trackCount: 0,
-    ownerName: 'Gast',
+    ownerName: tr('owner.guest'),
     ownerId: '',
     isOwn: true,
   }
@@ -180,7 +188,7 @@ function makeGuestPlaylist(name: string): Playlist {
 function makeAlbumPlaylist(names: string[]): Playlist {
   return {
     id: `${ALBUM_PREFIX}${names.join('|')}`,
-    name: names.length === 1 ? `💿 ${names[0]}` : `💿 ${names.length} Alben`,
+    name: names.length === 1 ? `💿 ${names[0]}` : `💿 ${tr('source.albumsN', { n: names.length })}`,
     imageUrl: null,
     trackCount: 0,
     ownerName: names.join(', '),
@@ -255,10 +263,10 @@ export function App() {
 
   // Einstellungen (persistent)
   const [soundEnabled, setSoundEnabled] = useState<boolean>(
-    () => localStorage.getItem(SOUND_KEY) !== 'off',
+    () => lsGet(SOUND_KEY) !== 'off',
   )
   const [surpriseMode, setSurpriseMode] = useState<boolean>(
-    () => localStorage.getItem(SURPRISE_KEY) === 'on',
+    () => lsGet(SURPRISE_KEY) === 'on',
   )
   const [settingsOpen, setSettingsOpen] = useState(false)
 
@@ -277,7 +285,8 @@ export function App() {
     () =>
       tracks
         .filter((t) => partyMode || !excludedIds.has(t.id))
-        .map((t) => (coverMap[t.id] ? { ...t, coverUrl: coverMap[t.id] } : t)),
+        // Karten/Listen brauchen keine 600-px-Cover -> 300 px spart Datenvolumen.
+        .map((t) => (coverMap[t.id] ? { ...t, coverUrl: coverAt(coverMap[t.id], 300) } : t)),
     [tracks, excludedIds, coverMap, partyMode],
   )
 
@@ -291,7 +300,7 @@ export function App() {
 
   // Alle Tracks inkl. nachgeladener Cover (für die Song-Verwaltung).
   const tracksWithCovers = useMemo(
-    () => tracks.map((t) => (coverMap[t.id] ? { ...t, coverUrl: coverMap[t.id] } : t)),
+    () => tracks.map((t) => (coverMap[t.id] ? { ...t, coverUrl: coverAt(coverMap[t.id], 300) } : t)),
     [tracks, coverMap],
   )
 
@@ -311,21 +320,41 @@ export function App() {
     setCoverProgress({ loaded: 0, total: needing.length })
     // Sicherheitsnetz: Ladeschirm nie länger als 12s blockieren.
     const safety = window.setTimeout(() => setPreparingCovers(false), 12000)
+    // Treffer sammeln und gebündelt übernehmen (statt 2 Re-Renders pro Cover).
+    let pending: Record<string, string> = {}
+    let done = 0
+    let flushTimer = 0
+    const flush = () => {
+      flushTimer = 0
+      if (cancelled) return
+      const batch = pending
+      pending = {}
+      if (Object.keys(batch).length) setCoverMap((prev) => ({ ...prev, ...batch }))
+      setCoverProgress({ loaded: done, total: needing.length })
+    }
+    const schedule = () => {
+      if (!flushTimer) flushTimer = window.setTimeout(flush, 200)
+    }
     void prefetchCovers(
       needing.map((t) => ({ id: t.id, title: t.title, artist: t.artist })),
       (id, url) => {
-        if (!cancelled) setCoverMap((prev) => (prev[id] ? prev : { ...prev, [id]: url }))
+        pending[id] = url
+        schedule()
       },
       4,
-      (done, total) => {
-        if (!cancelled) setCoverProgress({ loaded: done, total })
+      (d) => {
+        done = d
+        schedule()
       },
     ).finally(() => {
+      window.clearTimeout(flushTimer)
+      flush()
       if (!cancelled) setPreparingCovers(false)
     })
     return () => {
       cancelled = true
       window.clearTimeout(safety)
+      window.clearTimeout(flushTimer)
     }
     // coverMap bewusst NICHT in den Deps: sonst Neustart bei jedem Cover.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -400,7 +429,7 @@ export function App() {
       setError(e.message)
       if (e.needsReauth) auth.disconnect()
     } else {
-      setError('Ein unerwarteter Fehler ist aufgetreten.')
+      setError(t('err.unexpected'))
     }
   }
 
@@ -424,7 +453,7 @@ export function App() {
       // Konvertierte Songs: aus dem State oder (nach Reload) aus localStorage.
       if (convertedTracks.length > 0) return Promise.resolve(convertedTracks)
       try {
-        return Promise.resolve(JSON.parse(localStorage.getItem(CONVERT_TRACKS_KEY) || '[]') as Track[])
+        return Promise.resolve(JSON.parse(lsGet(CONVERT_TRACKS_KEY) || '[]') as Track[])
       } catch {
         return Promise.resolve([])
       }
@@ -527,11 +556,11 @@ export function App() {
     setIsOffline(false)
     setConvertedTracks(trks)
     try {
-      localStorage.setItem(CONVERT_TRACKS_KEY, JSON.stringify(trks))
+      lsSet(CONVERT_TRACKS_KEY, JSON.stringify(trks))
     } catch {
       /* Speicher voll o. ä. – nicht kritisch, In-Memory reicht für die Sitzung. */
     }
-    const pl = makeConvertPlaylist(name || 'Konvertierte Songs', trks.length)
+    const pl = makeConvertPlaylist(name || tr('convert.defaultName'), trks.length)
     setActivePlaylist(pl)
     saveActivePlaylist(pl)
     setDrawnIds(new Set())
@@ -541,15 +570,13 @@ export function App() {
   }, [])
 
   // ── Offline-Modus: eingetippte Songs -> Roulette (kein Spotify) ──
-  const startOffline = useCallback((name: string, lines: ParsedLine[]) => {
+  // `key` = stabile Kennung (z. B. „preset:top100"), damit gezogene/entfernte
+  // Songs auch nach einem Sprachwechsel zur selben Playlist gehören.
+  const startOffline = useCallback((name: string, lines: ParsedLine[], key?: string) => {
     const trks: Track[] = buildOfflineTracks(lines)
     setConvertedTracks(trks)
-    try {
-      localStorage.setItem(CONVERT_TRACKS_KEY, JSON.stringify(trks))
-    } catch {
-      /* nicht kritisch */
-    }
-    const pl = makeConvertPlaylist(name || 'Party', trks.length)
+    lsSet(CONVERT_TRACKS_KEY, JSON.stringify(trks))
+    const pl = makeConvertPlaylist(name || tr('offline.defaultName'), trks.length, key)
     setIsGuest(true) // wie Gast-Modus: umgeht Spotify-Login-Gates
     setIsOffline(true) // eigener Offline-Bereich (Navigation zurück zur Auswahl)
     setActivePlaylist(pl)
@@ -645,7 +672,11 @@ export function App() {
     // Hash entfernen, damit ein Reload nicht erneut importiert.
     history.replaceState(null, '', window.location.pathname + window.location.search)
     const shared = decodeSharePayload(m[1])
-    if (!shared) return
+    if (!shared) {
+      setView('offline')
+      showError(t('offline.shareBroken'))
+      return
+    }
     const pl = importUserPlaylist(shared.name, shared.songs)
     refreshUserPlaylists()
     setView('offline')
@@ -657,19 +688,24 @@ export function App() {
   const saveCustom = useCallback(
     (name: string, lines: ParsedLine[]) => {
       const songs = lines.map((p) => (p.artist ? `${p.title} - ${p.artist}` : p.title))
+      const finalName = name.trim() || t('offline.defaultName')
       if (editingPlaylist) {
-        updateUserPlaylist(editingPlaylist.id, name, songs)
+        updateUserPlaylist(editingPlaylist.id, finalName, songs)
+        const saved = loadUserPlaylists().find((p) => p.id === editingPlaylist.id)
+        if (!saved || saved.songs.length !== songs.length) showError(t('offline.saveFailed'))
         refreshUserPlaylists()
         setEditingPlaylist(null)
         setView('offline')
       } else {
-        addUserPlaylist(name, songs)
+        const pl = addUserPlaylist(finalName, songs)
+        // Speicher voll/blockiert? Dann ehrlich sagen (spielen geht trotzdem).
+        if (!loadUserPlaylists().some((p) => p.id === pl.id)) showError(t('offline.saveFailed'))
         refreshUserPlaylists()
         setEditingPlaylist(null)
-        startOffline(name || 'Meine Playlist', lines)
+        startOffline(finalName, lines)
       }
     },
-    [editingPlaylist, refreshUserPlaylists, startOffline],
+    [editingPlaylist, refreshUserPlaylists, startOffline, showError, t],
   )
 
   // ── Gespeicherte JSON-Datei importieren (aus dem Picker) ──
@@ -715,7 +751,7 @@ export function App() {
   const selectGuest = useCallback(async () => {
     const g = await loadGuestPlaylist()
     if (!g) {
-      setError('Gast-Playlist ist nicht verfügbar.')
+      setError(t('err.guestUnavailable'))
       return
     }
     const pl = makeGuestPlaylist(g.name)
@@ -763,7 +799,7 @@ export function App() {
       showError(tracks.length === 0 ? t('error.noSongs') : t('error.allExcluded'))
       return
     }
-    unlockAudio() // Audio nach User-Geste freischalten
+    if (soundEnabled) unlockAudio() // Audio nach User-Geste freischalten (nur mit Ton)
 
     try {
       const { winner: picked, didReset } = pickWinner(pool, drawnIds, lastWinnerId)
@@ -780,7 +816,7 @@ export function App() {
     } catch {
       showError(t('error.pickFailed'))
     }
-  }, [pool, tracks.length, drawnIds, lastWinnerId, activePlaylist, showError, t])
+  }, [pool, tracks.length, drawnIds, lastWinnerId, activePlaylist, showError, t, soundEnabled])
 
   // ── Gezogene Songs zurücksetzen (wieder in den Pool) ──
   const resetDrawn = useCallback(() => {
@@ -806,7 +842,7 @@ export function App() {
   const toggleSurprise = useCallback(() => {
     setSurpriseMode((prev) => {
       const next = !prev
-      localStorage.setItem(SURPRISE_KEY, next ? 'on' : 'off')
+      lsSet(SURPRISE_KEY, next ? 'on' : 'off')
       return next
     })
   }, [])
@@ -819,7 +855,7 @@ export function App() {
   const toggleSound = useCallback(() => {
     setSoundEnabled((prev) => {
       const next = !prev
-      localStorage.setItem(SOUND_KEY, next ? 'on' : 'off')
+      lsSet(SOUND_KEY, next ? 'on' : 'off')
       return next
     })
   }, [])
@@ -860,6 +896,11 @@ export function App() {
   const localParty = useLocalParty()
   // Aktiver „Treiber": lokal (ein Gerät) oder online (mehrere Geräte).
   const party = partyLocal ? localParty : onlineParty
+
+  // Party-Auswahlmodus endet, sobald man die Playlist-Übersicht verlässt.
+  useEffect(() => {
+    if (view !== 'offline') setPartyPick(false)
+  }, [view])
 
   // Server eingerichtet? (Feature-Flag – Online-Party nur dann anbieten)
   useEffect(() => {
@@ -1097,8 +1138,8 @@ export function App() {
 
   // Playlist für die Party wählen (Klick auf eine Playlist -> Party starten).
   const handleOfflineStart = useCallback(
-    (name: string, lines: ParsedLine[]) => {
-      if (!partyPick) return startOffline(name, lines)
+    (name: string, lines: ParsedLine[], key?: string) => {
+      if (!partyPick) return startOffline(name, lines, key)
       const songs = lines.map((p) => (p.artist ? `${p.title} - ${p.artist}` : p.title))
       if (partyPickMode === 'online') void createOnlineParty(name, songs)
       else createLocalParty(name, songs)
@@ -1168,23 +1209,6 @@ export function App() {
   const isMyTurn = partyLocal ? true : Boolean(partyCurrent?.mine)
 
   // ── Rendering ──────────────────────────────────────────────
-
-  // Fehlende Client-ID nur melden, wenn es auch keinen Gast-/Offline-Weg gibt.
-  if (
-    !isConfigured() &&
-    !isGuest &&
-    !guestName &&
-    view !== 'offline' &&
-    view !== 'offline-custom' &&
-    view !== 'party-lobby' &&
-    view !== 'party-join'
-  ) {
-    return (
-      <Shell>
-        <ConfigNeeded />
-      </Shell>
-    )
-  }
 
   // Verbleibende ziehbare Songs (im Pool, noch nicht gezogen).
   const drawnInPool = pool.filter((t) => drawnIds.has(t.id)).length
@@ -1273,8 +1297,7 @@ export function App() {
     content = (
       <Welcome
         connected={false}
-        onConnect={auth.connect}
-        onStart={() => {}}
+        onConnect={isConfigured() ? auth.connect : undefined}
         guestAvailable={Boolean(guestName)}
         onGuest={selectGuest}
         onOffline={() => setView('offline')}
@@ -1356,7 +1379,7 @@ export function App() {
   } else if (!activePlaylist) {
     // Homepage nach Verbindung, bevor eine Playlist gewählt ist.
     content = (
-      <Welcome connected onConnect={() => {}} onStart={() => setView('picker')} />
+      <Welcome connected onStart={() => setView('picker')} />
     )
   } else if (view === 'roulette' && winner) {
     content = (
@@ -1431,7 +1454,9 @@ export function App() {
   // Zurück-Button (oben rechts) je nach Ansicht.
   let onBack: (() => void) | undefined
   if (view === 'home' && activePlaylist) onBack = changeSource
-  else if (view === 'offline') onBack = () => setView('home')
+  // Zurück aus der Auswahl nur, wenn es eine Playlist zum Weiterspielen gibt
+  // (sonst gäbe es eine Schleife Auswahl ⇄ Start).
+  else if (view === 'offline' && activePlaylist) onBack = () => setView('home')
   else if (view === 'offline-custom') onBack = () => setView('offline')
   else if (view === 'party-join') onBack = () => setView('offline')
   else if (view === 'party-lobby') onBack = confirmLeaveParty
@@ -1444,13 +1469,13 @@ export function App() {
       onOpenSettings={showSettingsButton ? () => setSettingsOpen(true) : undefined}
       onBack={onBack}
     >
-      {content}
+      <Suspense fallback={<Spinner />}>{content}</Suspense>
       {error && <ErrorToast message={error} onDismiss={() => setError(null)} />}
       {notice && (
         <div className="toast toast-ok" role="status">
           <span className="toast-text">{notice}</span>
-          <button className="toast-close" onClick={() => setNotice(null)} aria-label="OK">
-            ✕
+          <button className="toast-close" onClick={() => setNotice(null)} aria-label={t('common.dismiss')}>
+            <span aria-hidden="true">✕</span>
           </button>
         </div>
       )}
@@ -1518,8 +1543,9 @@ function Shell({ children, onOpenSettings, onBack }: ShellProps) {
         {/* Rechts: Zurück */}
         <div className="app-header-right">
           {onBack && (
-            <button className="btn btn-ghost header-back" onClick={onBack}>
-              ← {t('common.back')}
+            <button className="btn btn-ghost header-back" onClick={onBack} aria-label={t('common.back')}>
+              <span aria-hidden="true">←</span>
+              <span className="header-back-label">{t('common.back')}</span>
             </button>
           )}
         </div>

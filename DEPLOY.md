@@ -1,7 +1,7 @@
 # 📱 Karaoke Roulette aufs Handy bringen (Deployment via Vercel)
 
-Die App ist rein clientseitig (kein Backend, kein Secret) und lässt sich
-**kostenlos** auf Vercel hosten. Danach läuft sie mit einer festen HTTPS-URL
+Die App läuft komplett im Browser (nur kleine Serverless-Funktionen für Cover
+und den optionalen Party-Server) und lässt sich **kostenlos** auf Vercel hosten. Danach läuft sie mit einer festen HTTPS-URL
 auf **jedem** Handy – einfach die URL im Browser öffnen oder zum Startbildschirm
 hinzufügen.
 
@@ -24,7 +24,11 @@ hinzufügen.
 
    Diese Werte einfach so lassen.
 
-## Schritt 2 – Umgebungsvariable setzen
+## Schritt 2 – Umgebungsvariable setzen (nur für Spotify, optional)
+
+> Ohne diese Variable funktioniert alles außer dem Spotify-Login – der
+> Spotify-Knopf wird dann einfach ausgeblendet. Schritt 2 und 3 kannst du
+> überspringen, wenn du Spotify nicht brauchst.
 
 Vor dem ersten Deploy im Import-Dialog (oder später unter **Settings →
 Environment Variables**) **eine** Variable anlegen:
@@ -64,9 +68,38 @@ Damit der Login funktioniert, muss Spotify die neue Adresse kennen:
 ## Schritt 4 – Am Handy öffnen 🎉
 
 1. Auf dem Handy die Vercel-URL im Browser öffnen.
-2. **„Mit Spotify verbinden“** → Zugriff bestätigen → Playlist wählen → losdrehen.
-3. Optional: über das Browser-Menü **„Zum Startbildschirm hinzufügen“** – dann
-   startet Karaoke Roulette wie eine echte App im Vollbild.
+2. **„Sofort loslegen“** → Playlist wählen → losdrehen (oder optional mit Spotify verbinden).
+3. Über das Browser-Menü **„Zum Startbildschirm hinzufügen“** – dann startet
+   Karaoke Roulette wie eine echte App im Vollbild und **auch ohne Netz**
+   (fertige & eigene Playlists, Party auf einem Gerät).
+
+---
+
+## 🎉 Party-Server für mehrere Handys (optional, ~3 Minuten)
+
+Die **Party auf einem Gerät** braucht nichts. Für Partys, bei denen **jede:r mit
+dem eigenen Handy** beitritt (Raum-Code / QR-Code), braucht die App einen kleinen
+Speicher: **Upstash Redis** (kostenloser Plan reicht).
+
+1. Vercel → dein Projekt → **Storage** → **Create** (nicht „Connect“) →
+   Anbieter **Upstash** → **Redis** („Upstash for Redis“, nicht Vector/QStash).
+2. Region nah an deinen Gästen (z. B. Frankfurt), Plan **Free**.
+3. **Connect to Project** → dein Projekt → **alle drei** Umgebungen anhaken
+   (Production, Preview, Development).
+4. **Redeploy** – im Dialog den Haken bei **„Use existing Build Cache“
+   entfernen**, damit die neuen Variablen ankommen.
+5. Prüfen: `https://DEINE-ADRESSE/api/party/health` muss
+   `{"ok":true,"enabled":true}` zeigen. Dann erscheinen in der App unter
+   „Party-Modus“ die Knöpfe **„Mehrere Geräte“** und **„Beitreten“**.
+
+> `enabled:false`? Dann fehlen die Variablen in genau dieser Umgebung – meist
+> ist die Datenbank nur mit *Production* verbunden, du testest aber eine
+> *Preview*-URL (oder umgekehrt). Schritt 3 + 4 wiederholen. Akzeptiert werden
+> sowohl `UPSTASH_REDIS_REST_URL/TOKEN` als auch `KV_REST_API_URL/TOKEN`.
+
+Verbrauch: Polling pausiert, wenn die App im Hintergrund ist, und wird im
+Leerlauf langsamer; jede Abfrage liest nur **einen** Key. Räume löschen sich
+nach 6 Stunden selbst.
 
 ---
 

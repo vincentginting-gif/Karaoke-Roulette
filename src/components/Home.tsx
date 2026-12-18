@@ -35,7 +35,7 @@ export function Home({
       </div>
 
       <button className="active-playlist" onClick={onManageSongs} title={t('home.managePlaylist')}>
-        <AlbumCover url={playlist.imageUrl} alt={playlist.name} className="active-playlist-cover" />
+        <AlbumCover url={playlist.imageUrl} alt={playlist.name} className="active-playlist-cover" decorative />
         <span className="active-playlist-meta">
           <span className="active-playlist-label">{t('home.playlist')}</span>
           <span className="active-playlist-name">{playlist.name}</span>

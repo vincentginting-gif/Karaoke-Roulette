@@ -12,7 +12,19 @@ let noiseBuffer: AudioBuffer | null = null
 // Gemeinsame Lautstärke, damit die Ticks nicht übersteuern.
 let master: GainNode | null = null
 
+// Im Leerlauf schlafen legen: ein laufender AudioContext hält sonst dauerhaft
+// den Audio-Thread wach (Akku/CPU), auch wenn gerade nichts zu hören ist.
+const IDLE_SUSPEND_MS = 2000
+let idleTimer = 0
+function scheduleSuspend(): void {
+  window.clearTimeout(idleTimer)
+  idleTimer = window.setTimeout(() => {
+    if (ctx && ctx.state === 'running') void ctx.suspend().catch(() => {})
+  }, IDLE_SUSPEND_MS)
+}
+
 function getCtx(): AudioContext | null {
+  scheduleSuspend()
   try {
     if (!ctx) {
       const Ctor = window.AudioContext || (window as any).webkitAudioContext

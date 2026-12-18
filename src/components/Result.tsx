@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Track } from '../spotify/types'
 import { useI18n } from '../i18n/i18n'
 import { fetchPlatformLinks, songlinkPageUrl, type PlatformLink } from '../spotify/odesli'
-import { cachedCover, fetchCover } from '../spotify/itunes'
+import { cachedCover, coverAt, fetchCover } from '../spotify/itunes'
 import { AlbumCover } from './AlbumCover'
 import { DiceIcon, ExternalIcon } from './icons'
 
@@ -31,6 +31,12 @@ interface ResultProps {
 /** Ergebnisbereich – prominente Präsentation des Gewinner-Songs. */
 export function Result({ track, onAgain, party }: ResultProps) {
   const { t } = useI18n()
+  // Fokus auf den Songtitel: Screenreader sagen das Ergebnis an, Tastatur
+  // landet direkt bei den Aktionen.
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    titleRef.current?.focus({ preventScroll: true })
+  }, [track.id])
   const [links, setLinks] = useState<PlatformLink[]>([])
 
   // Echte Spotify-Track-ID? (22 Base62-Zeichen). Offline-Songs haben keine –
@@ -93,10 +99,12 @@ export function Result({ track, onAgain, party }: ResultProps) {
       )}
 
       <div className="result-cover-wrap glow-strong">
-        <AlbumCover url={cover} alt={`${track.title} – ${track.artist}`} className="result-cover" />
+        <AlbumCover url={coverAt(cover, 600)} alt={`${track.title} – ${track.artist}`} className="result-cover" />
       </div>
 
-      <h2 className="result-title">{track.title}</h2>
+      <h2 className="result-title" ref={titleRef} tabIndex={-1}>
+        {track.title}
+      </h2>
       <p className="result-artist">{track.artist}</p>
 
       {/* Zum Singen: Karaoke-Version (Begleitmusik + Text) + Spotify */}

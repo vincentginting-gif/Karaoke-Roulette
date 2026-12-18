@@ -8,7 +8,7 @@ import { DiceIcon } from './icons'
 
 interface OfflineGuestProps {
   /** Startet das Roulette mit einer fertigen Playlist. */
-  onStart: (name: string, lines: ParsedLine[]) => void
+  onStart: (name: string, lines: ParsedLine[], key?: string) => void
   /** Neue eigene Playlist erstellen. */
   onNew: () => void
   /** Gespeicherte eigene Playlists. */
@@ -103,7 +103,7 @@ export function OfflineGuest({
               </button>
             )}
             {partyEnabled && (
-              <button className="offline-link-btn" onClick={onJoinParty}>
+              <button className="btn btn-ghost party-bar-btn" onClick={onJoinParty}>
                 {t('party.join')}
               </button>
             )}
@@ -118,11 +118,11 @@ export function OfflineGuest({
           <div className="offline-section-tools">
             {userPlaylists.length > 0 && (
               <button className="offline-link-btn" onClick={onExport}>
-                ⬇️ {t('offline.export')}
+                <span aria-hidden="true">⬇️</span> {t('offline.export')}
               </button>
             )}
             <button className="offline-link-btn" onClick={() => fileRef.current?.click()}>
-              ⬆️ {t('offline.import')}
+              <span aria-hidden="true">⬆️</span> {t('offline.import')}
             </button>
           </div>
         )}
@@ -143,7 +143,7 @@ export function OfflineGuest({
           <li>
             <button className="offline-card offline-card-create" onClick={onNew}>
               <div className="offline-cover offline-cover-custom">
-                <span className="offline-cover-emoji">＋</span>
+                <span className="offline-cover-emoji" aria-hidden="true">＋</span>
               </div>
               <div className="offline-card-info">
                 <span className="offline-card-name">{t('offline.newList')}</span>
@@ -164,7 +164,7 @@ export function OfflineGuest({
                 <div className="offline-card-info">
                   <span className="offline-card-name">{pl.name}</span>
                   <span className="offline-card-desc">
-                    {pl.songs.length} {t('common.songs')}
+                    {pl.songs.length} {t(pl.songs.length === 1 ? 'common.song' : 'common.songs')}
                   </span>
                 </div>
               </button>
@@ -176,7 +176,7 @@ export function OfflineGuest({
                   aria-label={t('offline.share')}
                   title={t('offline.share')}
                 >
-                  🔗
+                  <span aria-hidden="true">🔗</span>
                 </button>
                 <button
                   className="offline-tool"
@@ -184,7 +184,7 @@ export function OfflineGuest({
                   aria-label={t('offline.edit')}
                   title={t('offline.edit')}
                 >
-                  ✏️
+                  <span aria-hidden="true">✏️</span>
                 </button>
                 <button
                   className="offline-tool"
@@ -196,7 +196,7 @@ export function OfflineGuest({
                   aria-label={t('offline.delete')}
                   title={t('offline.delete')}
                 >
-                  🗑️
+                  <span aria-hidden="true">🗑️</span>
                 </button>
               </div>
               )}
@@ -214,7 +214,7 @@ export function OfflineGuest({
             <li key={preset.id}>
               <button
                 className="offline-card"
-                onClick={() => onStart(name, parseList(preset.songs.join('\n'), false))}
+                onClick={() => onStart(name, parseList(preset.songs.join('\n'), false), `preset:${preset.id}`)}
                 title={name}
               >
                 <div className={`offline-cover offline-cover-${preset.id}`}>

@@ -1,74 +1,90 @@
 # 🎤 Karaoke Roulette
 
-Eine moderne, minimalistische Web-App, die **zufällig einen Song aus einer deiner
-Spotify-Playlists** auswählt und die Auswahl mit einer spannenden
-Case-Opening-artigen **Roulette-Animation** präsentiert.
+Lass den Zufall entscheiden, was du heute singst – **ohne Anmeldung**, allein oder
+als **Party**. Ein Case-Opening-artiges Roulette zieht einen Song, die App zeigt
+Cover, Titel, Interpret und einen Link zur **Karaoke-Version** (Begleitmusik +
+Text). Spotify ist optional.
 
-> App öffnen → Spotify verbinden → Playlist wählen → **SONG AUSWÄHLEN** → Roulette →
-> Cover + Titel + Artist → **AUF SPOTIFY ÖFFNEN** → singen. 🎶
+> Start → Playlist wählen → **Spin** → Roulette → Song + „Karaoke-Video" → singen. 🎶
 
 ---
 
 ## ✨ Features
 
-- **Mehrsprachig:** Deutsch, English und 한국어 – umschaltbar oben im Header und in
-  den Einstellungen; Auswahl wird gespeichert und aus der Browsersprache
-  vorbelegt.
-- **Spotify-Login** via Authorization Code Flow **mit PKCE** – komplett im Browser,
-  **kein Backend, kein Client Secret**.
-- **Playlist-Auswahl** aus deinen eigenen Spotify-Playlists (mit Cover & Songzahl).
-- **Entdecken-Modi:** Songs aus dem gesamten Spotify-Katalog – ohne eigene
-  Playlist – nach **Genre** (Pop, HipHop, Jazz …), nach **Artist** (zufällige
-  Songs bestimmter Artists) oder nach **Album** (zufällige Songs aus bestimmten
-  Alben). Bei Artist/Album lässt sich die Anzahl **Songs pro Eintrag** begrenzen
-  (5 / 10 / 20 / alle). Nutzt die Spotify-Katalog-Suche – im Development Mode
-  ggf. eingeschränkt (dann hilft „Extended Quota Mode“ im Dashboard).
-- **Deterministische Roulette-Animation** (~6 s, 60 fps) im Stil eines Case-Openings:
-  Der Gewinner steht *vor* dem Start fest, die Animation läuft sanft darauf zu und
-  landet exakt unter dem Marker – unabhängig von Frame-Rate oder Timing.
-- **Ergebnis-Screen** mit großem Cover, Titel, Artist und Button *Auf Spotify öffnen*.
-- **Keine Wiederholung:** bereits gezogene Songs werden vermieden; sind alle einmal
-  dran gewesen, wird der Pool automatisch zurückgesetzt. Ein **Reset-Button** holt
-  sie jederzeit zurück. Zustand liegt **persistent im `localStorage`** (pro Quelle).
-- **Songs verwalten:** einzelne Songs lokal aus dem Pool entfernen (nicht ziehbar),
-  ohne die Spotify-Playlist zu ändern.
-- **Überraschungs-Modus:** Cover & Titel im Roulette verstecken – volle Überraschung.
-- **Dezente Sound- & Haptik-Effekte** (abschaltbar), respektiert
-  `prefers-reduced-motion`.
-- Robuste **Fehlerbehandlung** (keine Verbindung, Auth fehlgeschlagen, leere Playlist,
-  fehlendes Cover, Netzwerkfehler …).
-- **Responsive** für Desktop und Mobile.
+**Ohne Login (der Hauptweg)**
+- **Fertige Karaoke-Playlists:** Top 100 International, Deutsche Hits, K-Pop,
+  Disney, 90er & 2000er, Latino.
+- **Eigene Playlists** anlegen, bearbeiten, löschen – dauerhaft im Browser
+  gespeichert. Import aus Text („Titel – Interpret", auch komma-getrennt),
+  **Sichern/Laden als Datei** und **Teilen per Link** (Playlist steckt im Link).
+- **Echte Album-Cover** ohne Login (iTunes-Suche über einen eigenen Proxy,
+  gecacht; Listen laden kleine 300-px-Bilder, das Ergebnis 600 px).
+- **Roulette** im CS:GO-Stil mit Seltenheits-Farben; **Gold** gibt es mit genau
+  1/10 000 Chance – inklusive Konfetti. Ton & Vibration abschaltbar.
+- **Karaoke-Video-Button:** sucht die Karaoke-Version des gezogenen Songs auf
+  YouTube; daneben Spotify (öffnen bzw. suchen).
+- **Keine Wiederholung**, Songs verwalten (einzelne aus dem Pool nehmen),
+  Überraschungs-Modus (Cover/Titel verdeckt).
 
-Bewusst **nicht** enthalten (persönlicher MVP): keine fremden Benutzerkonten, kein
-Multiplayer, keine Punkte/Leaderboards, **keine eigene Musik-Wiedergabe**.
+**🎉 Party-Modus – reihum singen**
+- **Auf einem Gerät** (kein Server nötig): Namen eintragen, Handy herumreichen.
+- **Mehrere Geräte** (optional, mit Party-Server): Raum-Code, **Einladungs-Link
+  & QR-Code**, Gäste ohne Login. Alle Geräte sehen **live denselben Spin**.
+- Nur wer dran ist, darf drehen; „Nächster dran" mit animierter Auslosung und
+  Sound, „Nochmal" für dieselbe Person, Gastgeber kann **überspringen**.
+- Reihenfolge **der Reihe nach** oder **zufällig (max. 2× hintereinander)**,
+  „schon gesungen" standardmäßig gesperrt, Songs während der Party ergänzen.
+- **Reload-fest:** gesperrtes Handy oder Neuladen beendet die Party nicht.
+
+**App-Qualität**
+- **Installierbar & offline startbar** (PWA: „Zum Startbildschirm", Service Worker).
+- **Deutsch, English, 한국어** – inkl. aller Fehlermeldungen.
+- **Barrierefrei:** Tastatur-Fokus, Screenreader-Ansagen für Spin/Ergebnis,
+  zugänglicher Einstellungen-Dialog, ausreichende Kontraste, große Tippflächen,
+  respektiert „reduzierte Bewegung".
+- **Robust:** läuft auch bei blockiertem Browser-Speicher, Fehler werden
+  verständlich angezeigt statt still zu scheitern.
+
+**Optional mit Spotify:** eigene Playlists laden, Entdecken nach Genre/Artist/Album,
+Playlist-Konverter (andere Apps → Liste fürs Roulette). Siehe unten.
 
 ---
 
-## 🧱 Tech-Stack
+## 🧱 Technik
 
-- **Vite + React + TypeScript** – schlanke SPA, keine Server-Komponente.
-- **Spotify Web API** + **OAuth (PKCE)** – rein client-seitig.
-- **Web Audio API** für die dezenten Tick-/Stop-Sounds (keine Audio-Assets).
+- **Vite + React + TypeScript** (SPA), Spotify-/Party-Ansichten werden bei Bedarf
+  nachgeladen.
+- **Vercel Serverless Functions** unter `api/`: `cover.js` (Cover-Proxy),
+  `party/*` (Party-Räume), `guest-playlist.js` (optional).
+- **Upstash Redis** (optional) für den Online-Party-Modus – ein Key pro Raum,
+  Änderungen laufen unter einer Raum-Sperre, Räume verfallen nach 6 h.
+- **Web Audio API** für Ticks & Reveal-Sound (keine Audio-Dateien, schläft im
+  Leerlauf), **Service Worker** für den Offline-Start.
 
-### Projektstruktur (sauber getrennt)
+### Projektstruktur
 
 ```
+api/
+├── cover.js            # iTunes-Cover-Proxy
+├── guest-playlist.js   # (optional) Gast-Playlist live von Spotify
+└── party/              # Party-Server: _core.js (Logik), _store.js (Upstash),
+                        # create/join/state/players/songs/settings/spin/next/health
+public/                 # Icons, manifest.webmanifest, sw.js (PWA)
+scripts/
+├── test-core.mjs       # Unit-Tests der Party-Logik (inkl. Nebenläufigkeit)
+├── party-dev-server.mjs# lokaler Full-Stack-Server (dist + echte Endpunkte, In-Memory)
+└── e2e/                # Playwright-Tests: solo, party-local, party-online
 src/
-├── spotify/
-│   ├── auth.ts        # OAuth (PKCE), Token-Handling, Refresh
-│   ├── api.ts         # Web-API-Calls (Playlists, Tracks)
-│   └── types.ts       # Domain-Typen
-├── storage/
-│   └── storage.ts     # localStorage (aktive Playlist + gezogene Songs)
-├── roulette/
-│   ├── engine.ts      # Gewinner-Auswahl + No-Repeat-Logik + Strip-Aufbau
-│   ├── easing.ts      # Easing-Kurve
-│   └── audio.ts       # Sound-/Haptik-Feedback
-├── hooks/
-│   └── useAuth.ts     # Auth-Zustand + Callback-Handling
-├── components/        # UI (Home, PlaylistPicker, Roulette, Result, …)
-├── styles/global.css  # Design (dunkel, Duotone-Neon)
-└── App.tsx            # Orchestrierung / Screen-Flow
+├── App.tsx             # Screen-Flow / Zustand
+├── components/         # Welcome, OfflineGuest, Home, Roulette, Result,
+│                       # PartyLobby (Lobby/Übergang/Beitreten), SettingsPanel, …
+├── party/              # useParty (online), localParty (ein Gerät), partyClient
+├── data/               # Karaoke-Presets, eigene Playlists (Teilen/Sichern)
+├── roulette/           # Gewinner-Logik, Easing, Audio, Konfetti
+├── spotify/            # OAuth (PKCE), Web-API, iTunes-Cover, Konverter
+├── i18n/               # Übersetzungen (de/en/ko) + useI18n / tr
+├── storage/            # sicherer localStorage-Zugriff
+└── styles/global.css
 ```
 
 ---
@@ -76,38 +92,50 @@ src/
 ## 🚀 Schnellstart
 
 ```bash
-# 1. Abhängigkeiten installieren
 npm install
-
-# 2. Umgebungsvariablen anlegen
-cp .env.example .env
-#    -> .env öffnen und VITE_SPOTIFY_CLIENT_ID eintragen (siehe unten)
-
-# 3. Dev-Server starten
-npm run dev
-#    -> http://127.0.0.1:5173  öffnen
+npm run dev          # -> http://127.0.0.1:5173
 ```
+
+Das reicht für alles ohne Login (fertige & eigene Playlists, lokale Party).
+Spotify ist optional (siehe unten); ohne Client-ID wird der Spotify-Knopf einfach
+ausgeblendet.
 
 Weitere Befehle:
 
 ```bash
-npm run build      # Produktions-Build nach dist/
-npm run preview    # Build lokal ansehen
-npm run typecheck  # TypeScript prüfen
+npm run build          # Produktions-Build nach dist/
+npm run preview        # Build lokal ansehen
+npm run typecheck      # TypeScript prüfen
+npm run party:devserver  # dist/ + Party-API lokal (ohne Upstash) auf :4330
 ```
+
+### Tests
+
+```bash
+npm test               # Party-Logik + Build + E2E (solo, Party lokal, Party online)
+npm run test:party     # nur die Party-Logik (schnell, ohne Browser)
+```
+
+Die E2E-Tests brauchen Playwright mit Chromium
+(`npm i -D playwright && npx playwright install chromium`). Sie starten den
+lokalen Full-Stack-Server selbst und spielen u. a. eine Party mit zwei Geräten
+durch (gleiches Lied auf beiden, Doppel-Tipp-Schutz, Reload, Überspringen),
+prüfen Offline-Start und blockierten Speicher.
 
 ---
 
 ## 📱 Aufs Handy / online stellen
 
-`http://127.0.0.1:5173` läuft nur auf dem PC selbst. Um Karaoke Roulette auf dem
-**Handy** (oder von überall) zu nutzen, deploye die App kostenlos auf **Vercel** –
-die App wählt die Spotify-Redirect-URI dann automatisch passend zur Domain.
-Schritt-für-Schritt-Anleitung: **[`DEPLOY.md`](./DEPLOY.md)**.
+Deploy kostenlos auf **Vercel** – Schritt für Schritt in **[`DEPLOY.md`](./DEPLOY.md)**,
+inklusive Einrichtung des **Party-Servers (Upstash Redis)** für Partys mit mehreren
+Handys. Am Handy dann im Browser-Menü **„Zum Startbildschirm hinzufügen"** – die App
+startet wie eine echte App und funktioniert auch ohne Netz.
 
 ---
 
-## 🔐 Spotify Setup (einmalig, ~3 Minuten)
+## 🔐 Spotify Setup (optional, einmalig, ~3 Minuten)
+
+> Nur nötig, wenn du eigene Spotify-Playlists laden willst. Alles andere läuft ohne.
 
 Diese App braucht **nur eine Client-ID** – **kein** Client Secret.
 
@@ -234,13 +262,15 @@ App **„Spotify trennen“** und neu verbinden.
 
 ---
 
-## 🗃️ Datenspeicherung
+## 🗃️ Datenspeicherung & Datenschutz
 
-Alles bleibt lokal im Browser (`localStorage`):
+Alles Persönliche bleibt lokal im Browser (`localStorage`): eigene Playlists,
+gezogene/entfernte Songs, Einstellungen, Cover-Cache, eine laufende Party und –
+falls genutzt – die Spotify-Tokens.
 
-- zuletzt gewählte Playlist,
-- Liste der bereits gezogenen Songs (pro Playlist),
-- Spotify-Tokens (Access/Refresh),
-- Sound-Einstellung.
-
-Es werden **keine** Daten an Dritte gesendet – nur direkt an die Spotify-API.
+Was die App verlässt:
+- **Cover-Suche:** Titel + Interpret gehen an den eigenen Proxy (`/api/cover`) bzw.
+  an die iTunes-Suche.
+- **Online-Party:** Raumname, Songliste und eingetragene Namen liegen für max. 6 h
+  auf dem Party-Server (Upstash). Geräte-IDs werden anderen nie angezeigt.
+- **Spotify** (nur wenn verbunden) und der **Karaoke-Video-Link** (öffnet YouTube).

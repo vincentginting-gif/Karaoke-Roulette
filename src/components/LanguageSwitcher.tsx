@@ -3,9 +3,9 @@ import { LANGS } from '../i18n/translations'
 
 /** Kompakte Sprachauswahl (Flaggen-Chips). */
 export function LanguageSwitcher({ className }: { className?: string }) {
-  const { lang, setLang } = useI18n()
+  const { lang, setLang, t } = useI18n()
   return (
-    <div className={`lang-switch${className ? ` ${className}` : ''}`} role="group" aria-label="Language">
+    <div className={`lang-switch${className ? ` ${className}` : ''}`} role="group" aria-label={t('settings.language')}>
       {LANGS.map((l) => (
         <button
           key={l.code}
@@ -15,7 +15,7 @@ export function LanguageSwitcher({ className }: { className?: string }) {
           aria-label={l.label}
           title={l.label}
         >
-          <span className="lang-flag">{l.flag}</span>
+          <span className="lang-flag" aria-hidden="true">{l.flag}</span>
           <span className="lang-abbr">{l.abbr}</span>
           <span className="lang-label">{l.label}</span>
         </button>

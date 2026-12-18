@@ -17,7 +17,7 @@ export default async function handler(req, res) {
     if (!r.ok) {
       // iTunes-Fehler -> „gefunden: nichts", aber Anfrage war ok (ok:true),
       // damit der Client nicht direkt selbst noch mal iTunes anfragt.
-      return res.status(200).json({ ok: true, cover: null })
+      return res.status(200).json({ ok: true, cover: null, transient: true })
     }
     const data = await r.json()
     const art = data && data.results && data.results[0] && data.results[0].artworkUrl100
@@ -26,7 +26,8 @@ export default async function handler(req, res) {
     // Lange cachen (Cover ändern sich praktisch nie).
     res.setHeader('Cache-Control', 's-maxage=604800, stale-while-revalidate=86400')
     return res.status(200).json({ ok: true, cover })
-  } catch (e) {
-    return res.status(200).json({ ok: true, cover: null })
+  } catch {
+    // Netzwerk-/iTunes-Fehler: als „vorübergehend" markieren (Client merkt es sich nicht).
+    return res.status(200).json({ ok: true, cover: null, transient: true })
   }
 }

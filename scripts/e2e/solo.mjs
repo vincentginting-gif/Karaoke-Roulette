@@ -1,5 +1,5 @@
 // Solo/Offline: Raster, Spin, Ergebnis (Karaoke-Link), Zurück-Navigation.
-import { launch, newDevice, check, finish, openOffline } from './lib.mjs'
+import { BASE, launch, newDevice, check, finish, openOffline } from './lib.mjs'
 
 const b = await launch()
 const p = await newDevice(b)
@@ -23,6 +23,39 @@ check((await p.locator('.header-back').count()) === 1, 'Ergebnis hat oben „Zur
 await p.locator('.header-back').click()
 await p.waitForSelector('.btn-spin', { timeout: 4000 })
 check(true, 'Zurück führt zum Spin-Screen')
+// Einstellungen: per Tastatur bedienbar (Esc schließt, Fokus kehrt zurück)
+await p.getByRole('button', { name: 'Einstellungen' }).first().click()
+await p.waitForSelector('[role="dialog"][aria-modal="true"]')
+check(await p.evaluate(() => document.querySelector('[role="dialog"]')?.contains(document.activeElement)), 'Fokus springt in den Einstellungen-Dialog')
+await p.keyboard.press('Escape')
+check((await p.locator('[role="dialog"]').count()) === 0, 'Esc schließt den Dialog')
+
+// Offline-Start: Service Worker liefert die App auch ohne Netz
+await p.goto(BASE + '/', { waitUntil: 'networkidle' })
+await p.evaluate(() => navigator.serviceWorker?.ready)
+await p.reload({ waitUntil: 'networkidle' }) // jetzt kontrolliert der SW die Seite
+check(await p.evaluate(() => Boolean(navigator.serviceWorker?.controller)), 'Service Worker aktiv')
+await p.context().setOffline(true)
+await p.reload({ waitUntil: 'domcontentloaded' })
+await p.waitForSelector('.welcome, .offline-grid, .btn-spin', { timeout: 8000 })
+check(true, 'App startet offline (aus dem Cache)')
+await p.context().setOffline(false)
 check(p.errors.length === 0, `keine JS-Fehler (${p.errors.join(' | ')})`)
+
+// Blockierter Speicher (z. B. strenge Privatsphäre): kein weißer Bildschirm
+const q = await newDevice(b)
+await q.addInitScript(() => {
+  const boom = () => {
+    throw new Error('blocked')
+  }
+  Storage.prototype.getItem = boom
+  Storage.prototype.setItem = boom
+  Storage.prototype.removeItem = boom
+})
+await q.goto(BASE + '/', { waitUntil: 'networkidle' })
+await q.getByRole('button', { name: /Sofort loslegen|Start now|바로 시작/i }).click()
+await q.waitForSelector('.offline-grid', { timeout: 5000 })
+check(true, 'App läuft auch mit blockiertem Speicher')
+check(q.errors.length === 0, `keine JS-Fehler bei blockiertem Speicher (${q.errors.join(' | ')})`)
 await b.close()
 finish('solo')

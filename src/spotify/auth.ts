@@ -6,6 +6,8 @@
 // ─────────────────────────────────────────────────────────────
 
 import type { AuthTokens } from './types'
+import { lsGet, lsRemove, lsSet } from '../storage/storage'
+import { tr } from '../i18n/i18n'
 
 const AUTH_ENDPOINT = 'https://accounts.spotify.com/authorize'
 const TOKEN_ENDPOINT = 'https://accounts.spotify.com/api/token'
@@ -34,9 +36,7 @@ export class AuthError extends Error {
 function getClientId(): string {
   const id = import.meta.env.VITE_SPOTIFY_CLIENT_ID
   if (!id || id === 'hier_deine_client_id_eintragen') {
-    throw new AuthError(
-      'Keine Spotify Client-ID konfiguriert. Bitte VITE_SPOTIFY_CLIENT_ID in der .env setzen.',
-    )
+    throw new AuthError(tr('err.authNoClientId'))
   }
   return id
 }
@@ -77,11 +77,11 @@ function base64UrlEncode(buffer: ArrayBuffer): string {
 // ── Token-Persistenz ─────────────────────────────────────────
 
 function saveTokens(tokens: AuthTokens): void {
-  localStorage.setItem(STORAGE_KEYS.tokens, JSON.stringify(tokens))
+  lsSet(STORAGE_KEYS.tokens, JSON.stringify(tokens))
 }
 
 export function loadTokens(): AuthTokens | null {
-  const raw = localStorage.getItem(STORAGE_KEYS.tokens)
+  const raw = lsGet(STORAGE_KEYS.tokens)
   if (!raw) return null
   try {
     return JSON.parse(raw) as AuthTokens
@@ -91,8 +91,8 @@ export function loadTokens(): AuthTokens | null {
 }
 
 export function clearTokens(): void {
-  localStorage.removeItem(STORAGE_KEYS.tokens)
-  localStorage.removeItem(STORAGE_KEYS.verifier)
+  lsRemove(STORAGE_KEYS.tokens)
+  lsRemove(STORAGE_KEYS.verifier)
 }
 
 export function isLoggedIn(): boolean {
@@ -111,7 +111,7 @@ export async function login(): Promise<void> {
   const challenge = base64UrlEncode(await sha256(verifier))
 
   // Verifier für den Callback zwischenspeichern.
-  localStorage.setItem(STORAGE_KEYS.verifier, verifier)
+  lsSet(STORAGE_KEYS.verifier, verifier)
 
   const params = new URLSearchParams({
     client_id: clientId,
@@ -158,15 +158,15 @@ async function exchangeCodeForTokens(): Promise<void> {
 
   const error = params.get('error')
   if (error) {
-    throw new AuthError(`Spotify-Anmeldung abgebrochen oder fehlgeschlagen (${error}).`)
+    throw new AuthError(tr('err.authCancelled', { error }))
   }
 
   const code = params.get('code')
-  if (!code) throw new AuthError('Kein Autorisierungs-Code von Spotify erhalten.')
+  if (!code) throw new AuthError(tr('err.authNoCode'))
 
-  const verifier = localStorage.getItem(STORAGE_KEYS.verifier)
+  const verifier = lsGet(STORAGE_KEYS.verifier)
   if (!verifier) {
-    throw new AuthError('PKCE-Verifier fehlt. Bitte den Login erneut starten.')
+    throw new AuthError(tr('err.authNoVerifier'))
   }
 
   const body = new URLSearchParams({
@@ -185,7 +185,7 @@ async function exchangeCodeForTokens(): Promise<void> {
       body,
     })
   } catch {
-    throw new AuthError('Netzwerkfehler beim Anmelden. Bitte Verbindung prüfen.')
+    throw new AuthError(tr('err.authNetwork'))
   }
 
   if (!res.ok) {
@@ -194,16 +194,13 @@ async function exchangeCodeForTokens(): Promise<void> {
     console.error('[Spotify Auth] Token-Austausch fehlgeschlagen', res.status, bodyText)
     let hint = ''
     if (bodyText.includes('invalid_grant')) {
-      hint =
-        ' (Code bereits benutzt oder abgelaufen – bitte Login einfach erneut starten.)'
+      hint = tr('err.authHintGrant')
     } else if (bodyText.includes('redirect_uri')) {
-      hint =
-        ' (Redirect-URI stimmt nicht mit dem Spotify-Dashboard überein – ' +
-        'http://127.0.0.1:5173/callback muss dort exakt eingetragen sein.)'
+      hint = tr('err.authHintRedirect')
     } else if (bodyText.includes('invalid_client')) {
-      hint = ' (Client-ID falsch – VITE_SPOTIFY_CLIENT_ID prüfen.)'
+      hint = tr('err.authHintClient')
     }
-    throw new AuthError(`Token-Austausch mit Spotify fehlgeschlagen${hint}`)
+    throw new AuthError(tr('err.authExchange', { hint }))
   }
 
   const data = await res.json()
@@ -213,7 +210,7 @@ async function exchangeCodeForTokens(): Promise<void> {
     expiresAt: Date.now() + data.expires_in * 1000,
   })
 
-  localStorage.removeItem(STORAGE_KEYS.verifier)
+  lsRemove(STORAGE_KEYS.verifier)
 }
 
 // ── Token Refresh ────────────────────────────────────────────
@@ -225,7 +222,7 @@ async function exchangeCodeForTokens(): Promise<void> {
  */
 export async function getValidAccessToken(): Promise<string> {
   const tokens = loadTokens()
-  if (!tokens) throw new AuthError('Nicht mit Spotify verbunden.')
+  if (!tokens) throw new AuthError(tr('err.spNotConnected'))
 
   // 60s Puffer, damit ein Request nicht mitten im Ablauf scheitert.
   if (Date.now() < tokens.expiresAt - 60_000) {
@@ -247,12 +244,12 @@ export async function getValidAccessToken(): Promise<string> {
       body,
     })
   } catch {
-    throw new AuthError('Netzwerkfehler beim Erneuern der Sitzung.')
+    throw new AuthError(tr('err.authRefreshNetwork'))
   }
 
   if (!res.ok) {
     clearTokens()
-    throw new AuthError('Sitzung abgelaufen. Bitte erneut mit Spotify verbinden.')
+    throw new AuthError(tr('err.spSession'))
   }
 
   const data = await res.json()

@@ -1,3 +1,5 @@
+import { useI18n } from '../i18n/i18n'
+
 interface ErrorToastProps {
   message: string
   onDismiss: () => void
@@ -5,11 +7,12 @@ interface ErrorToastProps {
 
 /** Nicht-blockierende Fehlermeldung am unteren Rand. */
 export function ErrorToast({ message, onDismiss }: ErrorToastProps) {
+  const { t } = useI18n()
   return (
     <div className="toast" role="alert">
       <span className="toast-text">{message}</span>
-      <button className="toast-close" onClick={onDismiss} aria-label="Meldung schließen">
-        ✕
+      <button className="toast-close" onClick={onDismiss} aria-label={t('common.dismiss')}>
+        <span aria-hidden="true">✕</span>
       </button>
     </div>
   )
