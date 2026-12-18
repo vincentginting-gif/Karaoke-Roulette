@@ -32,6 +32,8 @@ interface OfflineGuestProps {
   onStartOnlineParty: () => void
   onCancelParty: () => void
   onJoinParty: () => void
+  /** Online-Party wird gerade erstellt. */
+  partyBusy: boolean
 }
 
 /**
@@ -56,6 +58,7 @@ export function OfflineGuest({
   onStartOnlineParty,
   onCancelParty,
   onJoinParty,
+  partyBusy,
 }: OfflineGuestProps) {
   const { t } = useI18n()
   const fileRef = useRef<HTMLInputElement>(null)
@@ -76,7 +79,12 @@ export function OfflineGuest({
       {partyPick ? (
         <div className="party-bar party-bar-pick">
           <span className="party-bar-text">
-            🎉 {partyPickMode === 'online' ? t('party.pickPlaylistOnline') : t('party.pickPlaylist')}
+            <span aria-hidden="true">🎉 </span>
+            {partyBusy
+              ? t('party.creating')
+              : partyPickMode === 'online'
+                ? t('party.pickPlaylistOnline')
+                : t('party.pickPlaylist')}
           </span>
           <button className="offline-link-btn" onClick={onCancelParty}>
             {t('party.cancel')}
@@ -160,7 +168,8 @@ export function OfflineGuest({
                   </span>
                 </div>
               </button>
-              <div className="offline-card-tools" hidden={partyPick}>
+              {!partyPick && (
+              <div className="offline-card-tools">
                 <button
                   className="offline-tool"
                   onClick={() => onShareUser(pl)}
@@ -190,6 +199,7 @@ export function OfflineGuest({
                   🗑️
                 </button>
               </div>
+              )}
             </div>
           </li>
         ))}

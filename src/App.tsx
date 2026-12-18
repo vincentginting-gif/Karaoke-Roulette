@@ -271,12 +271,14 @@ export function App() {
   // Ziehbarer Pool = alle Tracks ohne die manuell entfernten. Nachgeladene
   // Cover (coverMap) werden hier angewendet – so erscheinen sie auf dem
   // Roulette-Strip UND im Ergebnis, ohne die tracks-Ladelogik zu stören.
+  // In einer Party KEINE lokalen Ausschlüsse: der Pool muss 1:1 zur Songliste
+  // des Raums passen, sonst zeigt winnerIndex auf ein anderes Lied.
   const pool = useMemo(
     () =>
       tracks
-        .filter((t) => !excludedIds.has(t.id))
+        .filter((t) => partyMode || !excludedIds.has(t.id))
         .map((t) => (coverMap[t.id] ? { ...t, coverUrl: coverMap[t.id] } : t)),
-    [tracks, excludedIds, coverMap],
+    [tracks, excludedIds, coverMap, partyMode],
   )
 
   // Playlist fürs Home: Offline-Listen haben kein eigenes Bild -> zeige das
@@ -824,12 +826,31 @@ export function App() {
 
   // ── Party-Modus (live, mehrere Geräte) ─────────────────────
   const consumedSeqRef = useRef(0) // letzter verarbeiteter Spin (event.seq)
-  const prevTurnIndexRef = useRef<number | null>(null)
   const spinTimerRef = useRef<number | null>(null)
   const partySongCountRef = useRef(0) // erkennt neu hinzugefügte Party-Songs
+  const resumedRef = useRef(false) // Party nach Reload schon wiederhergestellt?
+  // Spin/Weitergeben läuft gerade – sperrt Doppel-Tippen.
+  const [partyActionBusy, setPartyActionBusy] = useState(false)
+  const actionBusyRef = useRef(false)
+  const busyTimerRef = useRef<number | null>(null)
+  const partyBusyRef = useRef(false)
+
+  const setActionBusy = useCallback((v: boolean) => {
+    actionBusyRef.current = v
+    setPartyActionBusy(v)
+    if (busyTimerRef.current) window.clearTimeout(busyTimerRef.current)
+    // Sicherheitsnetz: nie länger als 8 s gesperrt.
+    if (v) busyTimerRef.current = window.setTimeout(() => setActionBusy(false), 8000)
+  }, [])
+
+  const clearSpinTimer = () => {
+    if (spinTimerRef.current) window.clearTimeout(spinTimerRef.current)
+    spinTimerRef.current = null
+  }
 
   const onlineParty = useParty({
-    onError: () => {
+    onGone: () => {
+      clearSpinTimer()
       setPartyMode(false)
       setPartyLocal(false)
       setView('offline')
@@ -840,7 +861,7 @@ export function App() {
   // Aktiver „Treiber": lokal (ein Gerät) oder online (mehrere Geräte).
   const party = partyLocal ? localParty : onlineParty
 
-  // Server eingerichtet? (Feature-Flag – Party-Buttons nur dann zeigen)
+  // Server eingerichtet? (Feature-Flag – Online-Party nur dann anbieten)
   useEffect(() => {
     let cancelled = false
     void partyHealth().then((ok) => {
@@ -861,28 +882,113 @@ export function App() {
     const trks = partyTracksFromSongs(songs)
     partySongCountRef.current = songs.length
     setConvertedTracks(trks)
-    const pl = makeConvertPlaylist(name || 'Party', trks.length)
+    setTracks(trks)
+    const pl = makeConvertPlaylist(name || t('party.defaultName'), trks.length)
     setActivePlaylist(pl)
     saveActivePlaylist(pl)
     setIsGuest(true)
     setDrawnIds(new Set())
     setExcludedIds(new Set())
     setLastWinnerId(null)
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t])
 
-  // Lokale Party (ein Gerät, kein Server).
-  const createLocalParty = useCallback(
-    (name: string, songs: string[]) => {
-      mountPartyTracks(name, songs)
-      localParty.create(name, songs)
-      consumedSeqRef.current = 0
-      prevTurnIndexRef.current = null
-      setPartyLocal(true)
+  /** Party-Fehlercode -> verständliche Meldung. */
+  const partyErrorText = useCallback(
+    (err: unknown) => {
+      switch ((err as { code?: string } | null)?.code) {
+        case 'network':
+          return t('party.err.network')
+        case 'not_your_turn':
+          return t('party.err.notYourTurn')
+        case 'too_many_players':
+          return t('party.err.tooManyPlayers')
+        case 'too_many_songs':
+          return t('party.err.tooManySongs')
+        case 'rate_limited':
+          return t('party.err.rateLimited')
+        case 'busy':
+          return t('party.err.busy')
+        case 'not_owner':
+        case 'not_host':
+          return t('party.err.notAllowed')
+        default:
+          return t('party.err.action')
+      }
+    },
+    [t],
+  )
+
+  /** Party-Aktion ausführen; Fehler als Meldung statt still zu scheitern. */
+  const runPartyAction = useCallback(
+    async (fn: () => Promise<unknown>) => {
+      try {
+        await fn()
+      } catch (err) {
+        const c = (err as { code?: string } | null)?.code
+        if (c === 'stale' || c === 'room_not_found') return // schon erledigt bzw. eigene Meldung
+        showError(partyErrorText(err))
+      }
+    },
+    [partyErrorText, showError],
+  )
+
+  // Spin: gesperrt, bis die Animation startet (kein Doppel-Spin).
+  const partySpin = useCallback(async () => {
+    if (actionBusyRef.current) return
+    if (soundEnabled) unlockAudio()
+    setActionBusy(true)
+    try {
+      await party.spin()
+    } catch (err) {
+      setActionBusy(false)
+      const c = (err as { code?: string } | null)?.code
+      if (c !== 'stale' && c !== 'room_not_found') showError(partyErrorText(err))
+    }
+  }, [party, soundEnabled, setActionBusy, showError, partyErrorText])
+
+  // Weitergeben (bzw. als Gastgeber überspringen) -> Übergangsscreen.
+  const partyPass = useCallback(
+    async (asHost: boolean) => {
+      if (actionBusyRef.current) return
+      if (soundEnabled) unlockAudio()
+      setActionBusy(true)
+      try {
+        await (asHost ? party.skip() : party.next())
+        setView('party-turn')
+      } catch (err) {
+        const c = (err as { code?: string } | null)?.code
+        if (c === 'stale') setView('party-turn') // ein anderes Gerät war schneller
+        else if (c !== 'room_not_found') showError(partyErrorText(err))
+      } finally {
+        setActionBusy(false)
+      }
+    },
+    [party, soundEnabled, setActionBusy, showError, partyErrorText],
+  )
+
+  // Party betreten (gemeinsamer Teil für neu / beitreten / wiederherstellen).
+  const enterParty = useCallback(
+    (local: boolean, state: { meta: { name: string; songs: string[] }; event: { seq: number } | null }) => {
+      mountPartyTracks(state.meta.name, state.meta.songs)
+      consumedSeqRef.current = state.event?.seq ?? 0
+      resumedRef.current = true
+      setPartyLocal(local)
       setPartyMode(true)
       setPartyPick(false)
       setView('party-lobby')
     },
-    [localParty, mountPartyTracks],
+    [mountPartyTracks],
+  )
+
+  // Lokale Party (ein Gerät, kein Server).
+  const createLocalParty = useCallback(
+    (name: string, songs: string[]) => {
+      onlineParty.leave()
+      localParty.create(name, songs)
+      enterParty(true, { meta: { name, songs }, event: null })
+    },
+    [localParty, onlineParty, enterParty],
   )
 
   // Online-Party (mehrere Geräte, braucht den Party-Server).
@@ -892,72 +998,102 @@ export function App() {
         showError(t('party.err.disabled'))
         return
       }
+      if (partyBusyRef.current) return // Doppel-Tippen erzeugt keinen zweiten Raum
+      partyBusyRef.current = true
       setPartyBusy(true)
       try {
-        mountPartyTracks(name, songs)
-        await onlineParty.create({ name: name || 'Party', songs, order: 'manual', noRepeat: true, initialNames: [] })
-        consumedSeqRef.current = 0
-        prevTurnIndexRef.current = null
-        setPartyLocal(false)
-        setPartyMode(true)
-        setPartyPick(false)
-        setView('party-lobby')
-      } catch {
-        showError(t('party.err.create'))
+        localParty.leave()
+        const state = await onlineParty.create({
+          name: name || t('party.defaultName'),
+          songs,
+          order: 'manual',
+          noRepeat: true,
+          initialNames: [],
+        })
+        enterParty(false, state)
+      } catch (err) {
+        showError((err as { code?: string })?.code === 'rate_limited' ? t('party.err.rateLimited') : t('party.err.create'))
       } finally {
+        partyBusyRef.current = false
         setPartyBusy(false)
       }
     },
-    [partyEnabled, onlineParty, mountPartyTracks, showError, t],
+    [partyEnabled, onlineParty, localParty, enterParty, showError, t],
   )
 
   const joinParty = useCallback(
     async (code: string) => {
+      if (partyBusyRef.current) return
+      partyBusyRef.current = true
       setPartyBusy(true)
       setPartyJoinError(null)
       try {
+        localParty.leave()
         const state = await onlineParty.join(code)
-        mountPartyTracks(state.meta.name, state.meta.songs)
-        consumedSeqRef.current = state.event?.seq ?? 0
-        prevTurnIndexRef.current = state.turnIndex
-        setPartyLocal(false)
-        setPartyMode(true)
-        setView('party-lobby')
+        enterParty(false, state)
       } catch (e) {
         const c = (e as { code?: string }).code
-        setPartyJoinError(c === 'room_not_found' ? t('party.err.notFound') : t('party.err.join'))
+        setPartyJoinError(
+          c === 'room_not_found'
+            ? t('party.err.notFound')
+            : c === 'rate_limited'
+              ? t('party.err.rateLimited')
+              : c === 'network'
+                ? t('party.err.network')
+                : t('party.err.join'),
+        )
+        if (view !== 'party-join') setView('party-join')
       } finally {
+        partyBusyRef.current = false
         setPartyBusy(false)
       }
     },
-    [onlineParty, mountPartyTracks, t],
+    [onlineParty, localParty, enterParty, t, view],
   )
 
   const leaveParty = useCallback(() => {
-    if (spinTimerRef.current) window.clearTimeout(spinTimerRef.current)
+    clearSpinTimer()
     onlineParty.leave()
     localParty.leave()
     partySongCountRef.current = 0
+    setActionBusy(false)
     setPartyMode(false)
     setPartyLocal(false)
     setPartyPick(false)
     setView('offline')
-  }, [onlineParty, localParty])
+  }, [onlineParty, localParty, setActionBusy])
+
+  // Verlassen mit Rückfrage (Namen & Spielstand gehen sonst verloren).
+  const confirmLeaveParty = useCallback(() => {
+    if (window.confirm(t('party.leaveConfirm'))) leaveParty()
+  }, [leaveParty, t])
+
+  // Nach einem Reload: laufende Party automatisch wieder aufnehmen.
+  useEffect(() => {
+    if (resumedRef.current || partyMode) return
+    if (localParty.restored && localParty.state) {
+      enterParty(true, localParty.state)
+    } else if (onlineParty.restored && onlineParty.state) {
+      enterParty(false, onlineParty.state)
+    }
+  }, [localParty.restored, localParty.state, onlineParty.restored, onlineParty.state, partyMode, enterParty])
 
   // Aus dem Ergebnis zurück in die Lobby (Sicherheits-/„Zur Party"-Knopf).
   const backToLobby = useCallback(() => setView('party-lobby'), [])
 
+  const partyJoinLink = onlineParty.session?.code
+    ? `${location.origin}${location.pathname}#party=${onlineParty.session.code}`
+    : ''
+
   const copyPartyLink = useCallback(async () => {
-    const code = onlineParty.session?.code
-    if (!code) return
-    const link = `${location.origin}${location.pathname}#party=${code}`
+    if (!partyJoinLink) return
     try {
-      await navigator.clipboard.writeText(link)
+      await navigator.clipboard.writeText(partyJoinLink)
       setNotice(t('party.linkCopied'))
     } catch {
-      window.prompt(t('party.copyLink'), link)
+      window.prompt(t('party.copyLink'), partyJoinLink)
     }
-  }, [onlineParty.session?.code, t])
+  }, [partyJoinLink, t])
 
   // Playlist für die Party wählen (Klick auf eine Playlist -> Party starten).
   const handleOfflineStart = useCallback(
@@ -986,29 +1122,24 @@ export function App() {
     const winnerTrack = pool[ev.winnerIndex]
     if (!winnerTrack) return // Pool noch nicht bereit -> nächster Effektlauf
     consumedSeqRef.current = ev.seq
+    setActionBusy(false)
     setWinner(winnerTrack)
     setStrip(buildStrip(pool, winnerTrack))
     setWinnerRarity(ev.rarity)
     const delay = partyLocal ? 0 : Math.max(0, toLocalTime(ev.startAt) - Date.now())
-    if (spinTimerRef.current) window.clearTimeout(spinTimerRef.current)
-    spinTimerRef.current = window.setTimeout(() => setView('roulette'), delay)
+    clearSpinTimer()
+    spinTimerRef.current = window.setTimeout(() => setView('roulette'), Math.min(delay, 4000))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [party.state?.event?.seq, partyMode, pool])
 
-  // Turn weitergegeben -> Übergangsscreen (aus dem Ergebnis).
+  // Turn wurde weitergegeben, während das Ergebnis noch zu sehen ist ->
+  // Übergangsscreen (zählt über turnSeq, klappt also auch, wenn dieselbe
+  // Person nochmal dran ist).
   useEffect(() => {
-    if (!partyMode) return
-    const ti = party.state?.turnIndex
-    if (ti == null) return
-    if (prevTurnIndexRef.current == null) {
-      prevTurnIndexRef.current = ti
-      return
-    }
-    if (ti !== prevTurnIndexRef.current) {
-      prevTurnIndexRef.current = ti
-      setView((v) => (v === 'result' ? 'party-turn' : v))
-    }
-  }, [party.state?.turnIndex, partyMode])
+    if (!partyMode || view !== 'result') return
+    const st = party.state
+    if (st?.event && st.turnSeq !== st.event.turnSeq) setView('party-turn')
+  }, [partyMode, view, party.state?.turnSeq, party.state?.event?.turnSeq])
 
   // Neu hinzugefügte Party-Songs -> spielbaren Pool aktualisieren.
   useEffect(() => {
@@ -1027,15 +1158,14 @@ export function App() {
     const m = /[#&]party=([A-Za-z0-9]{4,8})/.exec(window.location.hash)
     if (!m) return
     history.replaceState(null, '', window.location.pathname + window.location.search)
+    resumedRef.current = true // Link hat Vorrang vor einer gespeicherten Party
     void joinParty(m[1].toUpperCase())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Abgeleitete Party-Infos. Lokal (ein Gerät) ist immer „ich dran".
   const partyCurrent = party.state ? party.state.players[party.state.turnIndex] : undefined
-  const isMyTurn = partyLocal
-    ? true
-    : Boolean(partyCurrent && partyCurrent.ownerDeviceId === party.deviceId)
+  const isMyTurn = partyLocal ? true : Boolean(partyCurrent?.mine)
 
   // ── Rendering ──────────────────────────────────────────────
 
@@ -1078,6 +1208,7 @@ export function App() {
         partyEnabled={partyEnabled}
         partyPick={partyPick}
         partyPickMode={partyPickMode}
+        partyBusy={partyBusy}
         onStartLocalParty={() => {
           setPartyPickMode('local')
           setPartyPick(true)
@@ -1103,9 +1234,13 @@ export function App() {
         singer={partyCurrent?.name ?? '—'}
         names={party.state.players.map((p) => p.name)}
         isMyTurn={isMyTurn}
+        canSkip={!partyLocal && party.isHost && !isMyTurn}
+        busy={partyActionBusy}
+        connectionLost={party.connectionLost}
         ready={pool.length > 0}
         soundEnabled={soundEnabled}
-        onSpin={party.spin}
+        onSpin={partySpin}
+        onSkip={() => void partyPass(true)}
         onBackToLobby={backToLobby}
       />
     )
@@ -1113,19 +1248,23 @@ export function App() {
     content = (
       <PartyLobby
         state={party.state}
-        deviceId={party.deviceId}
         isHost={party.isHost}
         isMyTurn={isMyTurn}
+        canSkip={!partyLocal && party.isHost && !isMyTurn}
+        busy={partyActionBusy}
+        connectionLost={party.connectionLost}
         local={partyLocal}
+        joinLink={partyJoinLink}
         ready={pool.length > 0}
-        onAddName={party.addName}
-        onRemoveName={party.removeName}
-        onAddSong={party.addSong}
-        onSetOrder={party.setOrder}
-        onSetNoRepeat={party.setNoRepeat}
-        onSpin={party.spin}
+        onAddName={(n) => runPartyAction(() => party.addName(n))}
+        onRemoveName={(id) => runPartyAction(() => party.removeName(id))}
+        onAddSong={(s) => runPartyAction(() => party.addSong(s))}
+        onSetOrder={(o) => runPartyAction(() => party.setOrder(o))}
+        onSetNoRepeat={(v) => runPartyAction(() => party.setNoRepeat(v))}
+        onSpin={partySpin}
+        onSkip={() => void partyPass(true)}
         onCopyLink={copyPartyLink}
-        onLeave={leaveParty}
+        onLeave={confirmLeaveParty}
       />
     )
   } else if (auth.status === 'checking' && !isGuest) {
@@ -1236,17 +1375,14 @@ export function App() {
       <Result
         track={winner}
         onAgain={spin}
-        onChangePlaylist={changeSource}
         party={
           partyMode && party.state
             ? {
                 singer: party.state.event?.singer ?? '—',
                 canNext: isMyTurn,
-                onNext: async () => {
-                  await party.next()
-                  setView('party-turn')
-                },
-                onAgain: party.spin,
+                busy: partyActionBusy,
+                onNext: () => void partyPass(false),
+                onAgain: partySpin,
                 onBackToLobby: backToLobby,
               }
             : undefined
@@ -1298,9 +1434,10 @@ export function App() {
   else if (view === 'offline') onBack = () => setView('home')
   else if (view === 'offline-custom') onBack = () => setView('offline')
   else if (view === 'party-join') onBack = () => setView('offline')
-  else if (view === 'party-lobby') onBack = leaveParty
+  else if (view === 'party-lobby') onBack = confirmLeaveParty
   else if (view === 'party-turn') onBack = () => setView('party-lobby')
   else if (view === 'manage') onBack = () => setView('home')
+  else if (view === 'result') onBack = partyMode ? backToLobby : () => setView('home')
 
   return (
     <Shell
@@ -1331,9 +1468,12 @@ export function App() {
             setSettingsOpen(false)
             exportGuest()
           }}
+          inParty={partyMode}
           onExitGuest={() => {
             setSettingsOpen(false)
-            exitGuest()
+            // In einer Party heißt „zurück" erst die Party verlassen.
+            if (partyMode) confirmLeaveParty()
+            else exitGuest()
           }}
           onClose={() => setSettingsOpen(false)}
           onDisconnect={() => {

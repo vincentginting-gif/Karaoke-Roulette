@@ -1,22 +1,33 @@
 // ─────────────────────────────────────────────────────────────
 //  Party-Kernlogik (I/O-frei bis auf den übergebenen `store`).
 //
-//  Ein Raum besteht aus drei Keys:
-//    kr:room:{code}:meta    = { hostSecret, name, songs[], order, noRepeat, createdAt }
-//    kr:room:{code}:players = LIST von { id, name, ownerDeviceId }  (RPUSH/LREM = atomar)
-//    kr:room:{code}:turn    = { turnIndex, seq, event, drawn[] }
+//  Ein Raum ist EIN Key:  kr:room:{code} = {
+//    hostSecret, name, songs[], order, noRepeat, createdAt,
+//    players: [{ id, name, owner }],         // owner = geheime Geräte-ID
+//    turnIndex, streak, turnSeq,              // wer ist dran (+ Zähler)
+//    seq, event, drawn[],                     // letzter Spin
+//    rev                                      // Revision (jede Änderung +1)
+//  }
 //
-//  Der Gewinner wird SERVERSEITIG gezogen (respektiert „schon gesungen"),
-//  damit alle Geräte garantiert dasselbe Lied + dieselbe Rarity zeigen.
-//  rng/now sind injizierbar → testbar & deterministisch.
+//  Jede Änderung läuft unter einer Raum-Sperre (SET NX PX) → kein Read-
+//  Modify-Write kann ein anderes überschreiben. Gelesen wird mit EINEM GET.
+//  Der Gewinner wird SERVERSEITIG gezogen, damit alle Geräte garantiert
+//  dasselbe Lied + dieselbe Rarity zeigen. rng/now sind injizierbar (Tests).
 // ─────────────────────────────────────────────────────────────
+
+import { randomInt } from 'node:crypto'
 
 const TTL = 6 * 60 * 60 // 6 h – Räume räumen sich selbst auf
 const START_DELAY_MS = 1500 // Vorlauf, damit alle ~synchron starten
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // ohne 0/O/1/I
-const MAX_SONGS = 1000
-const MAX_PLAYERS = 50
-const MAX_NAME = 40
+const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/
+export const MAX_SONGS = 1000
+export const MAX_PLAYERS = 50
+export const MAX_NAME = 40
+export const MAX_SONG_LEN = 200
+const LOCK_MS = 3000
+const LOCK_TRIES = 60
+const LOCK_WAIT_MS = 40
 
 // ── Fehler mit HTTP-Status ──
 export function httpError(status, code) {
@@ -26,16 +37,22 @@ export function httpError(status, code) {
   return e
 }
 
-// ── Keys ──
-const kMeta = (c) => `kr:room:${c}:meta`
-const kPlayers = (c) => `kr:room:${c}:players`
-const kTurn = (c) => `kr:room:${c}:turn`
+const kRoom = (c) => `kr:room:${c}`
+const kLock = (c) => `kr:lock:${c}`
 
-// ── Zufalls-Helfer ──
-function randStr(len, rng) {
+// ── Zufall ──
+/** Kryptografisch sicherer Code/Secret (nicht erratbar). */
+function secureStr(len) {
   let s = ''
-  for (let i = 0; i < len; i++) s += ALPHABET[Math.floor(rng() * ALPHABET.length)]
+  for (let i = 0; i < len; i++) s += ALPHABET[randomInt(ALPHABET.length)]
   return s
+}
+
+/** Raum-Code normalisieren + prüfen (ungültig -> wie „nicht gefunden"). */
+export function normalizeCode(raw) {
+  const code = String(raw || '').trim().toUpperCase()
+  if (!CODE_RE.test(code)) throw httpError(404, 'room_not_found')
+  return code
 }
 
 /** Rarity des Gewinners – identische Schwellen wie im Frontend (Gold = 1/10000). */
@@ -52,11 +69,9 @@ export function rollRarity(rng) {
 export function pickWinnerIndex(count, drawn, lastIndex, noRepeat, rng) {
   if (count <= 0) throw httpError(400, 'no_songs')
   if (count === 1) return { index: 0, didReset: false }
-
   let candidates = []
   for (let i = 0; i < count; i++) candidates.push(i)
   let didReset = false
-
   if (noRepeat) {
     const drawnSet = new Set(drawn)
     let cand = candidates.filter((i) => !drawnSet.has(i))
@@ -70,8 +85,7 @@ export function pickWinnerIndex(count, drawn, lastIndex, noRepeat, rng) {
     const withoutLast = candidates.filter((i) => i !== lastIndex)
     if (withoutLast.length > 0) candidates = withoutLast
   }
-  const index = candidates[Math.floor(rng() * candidates.length)]
-  return { index, didReset }
+  return { index: candidates[Math.floor(rng() * candidates.length)], didReset }
 }
 
 /**
@@ -79,14 +93,12 @@ export function pickWinnerIndex(count, drawn, lastIndex, noRepeat, rng) {
  *  - manuell: der Reihe nach.
  *  - zufällig: irgendwer – aber MAX. 2× dieselbe Person hintereinander.
  * `streak` = wie oft die aktuelle Person schon in Folge dran war.
- * Gibt den neuen Index + die neue Streak zurück.
  */
 export function nextTurnIndex(order, turnIndex, n, rng, streak = 1) {
-  if (n <= 1) return { index: 0, streak: 1 }
+  if (n <= 1) return { index: 0, streak: Math.min(streak + 1, 2) }
   if (order === 'random') {
     let candidates = []
     for (let i = 0; i < n; i++) candidates.push(i)
-    // Schon 2× in Folge -> diese Person diesmal ausschließen.
     if (streak >= 2) candidates = candidates.filter((i) => i !== turnIndex)
     const index = candidates[Math.floor(rng() * candidates.length)]
     return { index, streak: index === turnIndex ? streak + 1 : 1 }
@@ -94,227 +106,269 @@ export function nextTurnIndex(order, turnIndex, n, rng, streak = 1) {
   return { index: (turnIndex + 1) % n, streak: 1 }
 }
 
-// ── Interne Lade-Helfer ──
-async function loadMeta(store, code) {
-  const raw = await store.get(kMeta(code))
+/** Turn-Index nach dem Entfernen von Spieler `removedIdx` (niemand wird übersprungen). */
+export function turnAfterRemoval(turnIndex, removedIdx, nAfter) {
+  if (nAfter <= 0) return 0
+  let ti = turnIndex
+  if (removedIdx < ti) ti -= 1 // Liste rückt nach – derselbe Spieler bleibt dran
+  return ((ti % nAfter) + nAfter) % nAfter
+}
+
+// ── Laden / Speichern / Sperre ──
+async function loadRoom(store, code) {
+  const raw = await store.get(kRoom(code))
   if (!raw) throw httpError(404, 'room_not_found')
   return JSON.parse(raw)
 }
-async function loadPlayers(store, code) {
-  const raw = (await store.lrange(kPlayers(code))) || []
-  // raw = Liste von JSON-Strings; parsed + Roh-String (für exaktes LREM) behalten.
-  return raw.map((s) => ({ raw: s, ...JSON.parse(s) }))
-}
-async function loadTurn(store, code) {
-  const raw = await store.get(kTurn(code))
-  return raw ? JSON.parse(raw) : { turnIndex: 0, seq: 0, event: null, drawn: [] }
-}
-async function saveTurn(store, code, turn) {
-  await store.set(kTurn(code), JSON.stringify(turn), TTL)
-}
-async function touch(store, code) {
-  // TTL aller Keys auffrischen, solange der Raum lebt.
-  await Promise.all([
-    store.expire(kMeta(code), TTL),
-    store.expire(kPlayers(code), TTL),
-    store.expire(kTurn(code), TTL),
-  ])
+async function saveRoom(store, code, room) {
+  await store.set(kRoom(code), JSON.stringify(room), TTL)
 }
 
-function publicPlayers(players) {
-  return players.map((p) => ({ id: p.id, name: p.name, ownerDeviceId: p.ownerDeviceId }))
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * Führt `fn(room)` exklusiv für diesen Raum aus und speichert das Ergebnis
+ * (rev + 1). Andere Änderungen warten kurz auf die Sperre.
+ */
+async function mutate(store, code, fn) {
+  const token = secureStr(12)
+  let got = false
+  for (let i = 0; i < LOCK_TRIES; i++) {
+    if (await store.setNX(kLock(code), token, LOCK_MS)) {
+      got = true
+      break
+    }
+    await sleep(LOCK_WAIT_MS + Math.floor(Math.random() * 30))
+  }
+  if (!got) throw httpError(503, 'busy')
+  try {
+    const room = await loadRoom(store, code)
+    const result = await fn(room)
+    room.rev = (room.rev || 0) + 1
+    await saveRoom(store, code, room)
+    return { room, result }
+  } finally {
+    // Nur die eigene Sperre lösen (falls sie zwischenzeitlich abgelaufen ist).
+    if ((await store.get(kLock(code))) === token) await store.del(kLock(code))
+  }
 }
-function publicMeta(meta) {
-  return { name: meta.name, songs: meta.songs, order: meta.order, noRepeat: meta.noRepeat }
+
+/**
+ * Öffentliche Sicht eines Raums für ein Gerät: keine Geräte-IDs/Secrets,
+ * stattdessen `mine` pro Spieler. Die Songliste wird weggelassen, wenn der
+ * Client sie schon in dieser Länge hat (spart Daten beim Polling).
+ */
+export function publicView(code, room, viewer, haveSongs) {
+  const songs = room.songs || []
+  const includeSongs = haveSongs == null || Number(haveSongs) !== songs.length
+  return {
+    code,
+    rev: room.rev || 0,
+    meta: {
+      name: room.name,
+      order: room.order,
+      noRepeat: room.noRepeat,
+      songCount: songs.length,
+      songs: includeSongs ? songs : null,
+    },
+    players: (room.players || []).map((p) => ({ id: p.id, name: p.name, mine: Boolean(viewer) && p.owner === viewer })),
+    turnIndex: room.turnIndex || 0,
+    turnSeq: room.turnSeq || 0,
+    seq: room.seq || 0,
+    event: room.event || null,
+    drawnCount: (room.drawn || []).length,
+  }
+}
+
+function cleanName(raw) {
+  return String(raw || '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME)
+}
+function cleanSong(raw) {
+  return String(raw || '').replace(/\s+/g, ' ').trim().slice(0, MAX_SONG_LEN)
+}
+function requireDevice(raw) {
+  const id = String(raw || '').trim().slice(0, 100)
+  if (!id) throw httpError(400, 'no_device')
+  return id
+}
+function isHost(room, secret) {
+  return Boolean(secret) && secret === room.hostSecret
+}
+
+/** Einfaches Rate-Limit (pro Schlüssel, z. B. IP) – schützt vor Code-Raten/Spam. */
+export async function rateLimit(store, bucket, key, max, windowSec) {
+  if (!key) return
+  const k = `kr:rl:${bucket}:${key}`
+  const n = await store.incr(k)
+  if (n === 1) await store.expire(k, windowSec)
+  if (n > max) throw httpError(429, 'rate_limited')
 }
 
 // ── Öffentliche Aktionen ──
 
-/** Neuen Raum anlegen; gibt Code + hostSecret zurück. */
+/** Neuen Raum anlegen; gibt Code + hostSecret + Sicht zurück. */
 export async function createRoom(store, params, opts = {}) {
-  const rng = opts.rng || Math.random
   const now = opts.now || Date.now()
-  const songs = Array.isArray(params.songs) ? params.songs.filter((s) => typeof s === 'string' && s.trim()) : []
+  const songs = (Array.isArray(params.songs) ? params.songs : []).map(cleanSong).filter(Boolean)
   if (songs.length === 0) throw httpError(400, 'no_songs')
   if (songs.length > MAX_SONGS) throw httpError(400, 'too_many_songs')
-  const deviceId = String(params.deviceId || '').trim()
-  if (!deviceId) throw httpError(400, 'no_device')
+  const deviceId = requireDevice(params.deviceId)
 
-  // Eindeutigen Code finden.
   let code = ''
-  for (let attempt = 0; attempt < 6; attempt++) {
-    const candidate = randStr(6, rng)
-    if (!(await store.get(kMeta(candidate)))) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const candidate = secureStr(6)
+    if (!(await store.get(kRoom(candidate)))) {
       code = candidate
       break
     }
   }
   if (!code) throw httpError(500, 'code_collision')
 
-  const hostSecret = randStr(24, rng)
-  const meta = {
-    hostSecret,
-    name: String(params.name || '').slice(0, 60) || 'Party',
+  const initial = (Array.isArray(params.initialNames) ? params.initialNames : [])
+    .map(cleanName)
+    .filter(Boolean)
+    .slice(0, MAX_PLAYERS)
+  const room = {
+    hostSecret: secureStr(24),
+    name: cleanName(params.name) || 'Party',
     songs,
     order: params.order === 'random' ? 'random' : 'manual',
     noRepeat: params.noRepeat !== false,
     createdAt: now,
+    players: initial.map((name) => ({ id: secureStr(10), name, owner: deviceId })),
+    turnIndex: 0,
+    streak: 1,
+    turnSeq: 0,
+    seq: 0,
+    event: null,
+    drawn: [],
+    rev: 1,
   }
-  await store.set(kMeta(code), JSON.stringify(meta), TTL)
-  await saveTurn(store, code, { turnIndex: 0, seq: 0, event: null, drawn: [], streak: 1 })
-
-  // Anfangsnamen des Gastgeber-Geräts.
-  const initial = Array.isArray(params.initialNames) ? params.initialNames : []
-  for (const nm of initial) {
-    const name = String(nm || '').trim().slice(0, MAX_NAME)
-    if (name) await store.rpush(kPlayers(code), JSON.stringify({ id: randStr(10, rng), name, ownerDeviceId: deviceId }))
-  }
-  await store.expire(kPlayers(code), TTL)
-
-  return { code, hostSecret }
+  await saveRoom(store, code, room)
+  return { code, hostSecret: room.hostSecret, state: publicView(code, room, deviceId) }
 }
 
-/** Vollständigen (öffentlichen) Raum-Zustand lesen. */
-export async function getState(store, code) {
-  const meta = await loadMeta(store, code)
-  const players = await loadPlayers(store, code)
-  const turn = await loadTurn(store, code)
-  return {
-    code,
-    meta: publicMeta(meta),
-    players: publicPlayers(players),
-    turnIndex: turn.turnIndex,
-    seq: turn.seq,
-    event: turn.event,
-    drawnCount: (turn.drawn || []).length,
-  }
+/** Raum-Zustand lesen (ein GET). */
+export async function getState(store, rawCode, viewer, haveSongs) {
+  const code = normalizeCode(rawCode)
+  const room = await loadRoom(store, code)
+  return publicView(code, room, viewer, haveSongs)
 }
 
 /** Spieler (Name) hinzufügen – gehört dem eintragenden Gerät. */
 export async function addPlayer(store, params) {
-  const code = params.code
-  await loadMeta(store, code) // existiert?
-  const name = String(params.name || '').trim().slice(0, MAX_NAME)
-  const deviceId = String(params.deviceId || '').trim()
+  const code = normalizeCode(params.code)
+  const deviceId = requireDevice(params.deviceId)
+  const name = cleanName(params.name)
   if (!name) throw httpError(400, 'no_name')
-  if (!deviceId) throw httpError(400, 'no_device')
-  const players = await loadPlayers(store, code)
-  if (players.length >= MAX_PLAYERS) throw httpError(400, 'too_many_players')
-  const rng = Math.random
-  await store.rpush(kPlayers(code), JSON.stringify({ id: randStr(10, rng), name, ownerDeviceId: deviceId }))
-  await touch(store, code)
-  return getState(store, code)
+  const { room } = await mutate(store, code, (r) => {
+    if ((r.players || []).length >= MAX_PLAYERS) throw httpError(400, 'too_many_players')
+    r.players = [...(r.players || []), { id: secureStr(10), name, owner: deviceId }]
+  })
+  return publicView(code, room, deviceId, params.haveSongs)
 }
 
-/** Spieler entfernen – nur das eigene Gerät (oder der Gastgeber). */
+/** Spieler entfernen – eigenes Gerät oder Gastgeber. Niemand wird übersprungen. */
 export async function removePlayer(store, params) {
-  const code = params.code
-  const meta = await loadMeta(store, code)
-  const deviceId = String(params.deviceId || '').trim()
-  const isHost = params.hostSecret && params.hostSecret === meta.hostSecret
-  const players = await loadPlayers(store, code)
-  const target = players.find((p) => p.id === params.playerId)
-  if (!target) return getState(store, code)
-  if (!isHost && target.ownerDeviceId !== deviceId) throw httpError(403, 'not_owner')
-  await store.lrem(kPlayers(code), 1, target.raw)
-
-  // Turn-Index ggf. einkürzen.
-  const turn = await loadTurn(store, code)
-  const n = players.length - 1
-  if (n > 0 && turn.turnIndex >= n) {
-    turn.turnIndex = 0
-    turn.seq = (turn.seq || 0) + 1
-    await saveTurn(store, code, turn)
-  }
-  await touch(store, code)
-  return getState(store, code)
+  const code = normalizeCode(params.code)
+  const deviceId = requireDevice(params.deviceId)
+  const { room } = await mutate(store, code, (r) => {
+    const players = r.players || []
+    const idx = players.findIndex((p) => p.id === params.playerId)
+    if (idx < 0) return
+    if (!isHost(r, params.hostSecret) && players[idx].owner !== deviceId) throw httpError(403, 'not_owner')
+    const removedWasCurrent = idx === r.turnIndex
+    r.players = players.filter((_, i) => i !== idx)
+    r.turnIndex = turnAfterRemoval(r.turnIndex || 0, idx, r.players.length)
+    if (removedWasCurrent) {
+      // Die Person, die dran war, ist weg -> neuer Turn (alle Geräte wechseln).
+      r.turnSeq = (r.turnSeq || 0) + 1
+      r.streak = 1
+    }
+  })
+  return publicView(code, room, deviceId, params.haveSongs)
 }
 
 /** Song zur Playlist hinzufügen (jede:r im Raum darf). */
 export async function addSong(store, params) {
-  const code = params.code
-  const meta = await loadMeta(store, code)
-  const song = String(params.song || '').trim().slice(0, 200)
+  const code = normalizeCode(params.code)
+  const song = cleanSong(params.song)
   if (!song) throw httpError(400, 'no_song')
-  if (meta.songs.length >= MAX_SONGS) throw httpError(400, 'too_many_songs')
-  meta.songs = [...meta.songs, song]
-  await store.set(kMeta(code), JSON.stringify(meta), TTL)
-  await touch(store, code)
-  return getState(store, code)
+  const { room } = await mutate(store, code, (r) => {
+    if ((r.songs || []).length >= MAX_SONGS) throw httpError(400, 'too_many_songs')
+    r.songs = [...(r.songs || []), song]
+  })
+  return publicView(code, room, params.deviceId, params.haveSongs)
 }
 
 /** Einstellungen ändern (nur Gastgeber): Reihenfolge / No-Repeat. */
 export async function updateSettings(store, params) {
-  const code = params.code
-  const meta = await loadMeta(store, code)
-  if (!params.hostSecret || params.hostSecret !== meta.hostSecret) throw httpError(403, 'not_host')
-  if (params.order === 'manual' || params.order === 'random') meta.order = params.order
-  if (typeof params.noRepeat === 'boolean') meta.noRepeat = params.noRepeat
-  await store.set(kMeta(code), JSON.stringify(meta), TTL)
-  await touch(store, code)
-  return getState(store, code)
+  const code = normalizeCode(params.code)
+  const { room } = await mutate(store, code, (r) => {
+    if (!isHost(r, params.hostSecret)) throw httpError(403, 'not_host')
+    if (params.order === 'manual' || params.order === 'random') r.order = params.order
+    if (typeof params.noRepeat === 'boolean') {
+      r.noRepeat = params.noRepeat
+      if (!r.noRepeat) r.drawn = []
+    }
+  })
+  return publicView(code, room, params.deviceId, params.haveSongs)
 }
 
-/** Spin auslösen – NUR das Gerät, dem der aktuelle Spieler gehört. */
+/**
+ * Spin auslösen – nur das Gerät der Person, die dran ist.
+ * `expectSeq` (optional): schützt vor Doppel-Tippen / gleichzeitigen Spins.
+ */
 export async function spin(store, params, opts = {}) {
   const rng = opts.rng || Math.random
   const now = opts.now || Date.now()
-  const code = params.code
-  const deviceId = String(params.deviceId || '').trim()
-  const meta = await loadMeta(store, code)
-  const players = await loadPlayers(store, code)
-  if (players.length === 0) throw httpError(400, 'no_players')
-  const turn = await loadTurn(store, code)
-  const current = players[turn.turnIndex] || players[0]
-  if (current.ownerDeviceId !== deviceId) throw httpError(403, 'not_your_turn')
+  const code = normalizeCode(params.code)
+  const deviceId = requireDevice(params.deviceId)
+  const { room } = await mutate(store, code, (r) => {
+    const players = r.players || []
+    if (players.length === 0) throw httpError(400, 'no_players')
+    if (params.expectSeq != null && Number(params.expectSeq) !== (r.seq || 0)) throw httpError(409, 'stale')
+    const current = players[r.turnIndex] || players[0]
+    if (current.owner !== deviceId) throw httpError(403, 'not_your_turn')
 
-  const noRepeat = meta.noRepeat !== false
-  const lastIndex = turn.event ? turn.event.winnerIndex : null
-  const { index, didReset } = pickWinnerIndex(meta.songs.length, turn.drawn || [], lastIndex, noRepeat, rng)
-  const rarity = rollRarity(rng)
-
-  const drawn = noRepeat ? (didReset ? [index] : [...(turn.drawn || []), index]) : []
-  const seq = (turn.seq || 0) + 1
-  const event = {
-    seq,
-    winnerIndex: index,
-    rarity,
-    singer: current.name,
-    singerId: current.id,
-    startAt: now + START_DELAY_MS,
-  }
-  await saveTurn(store, code, { turnIndex: turn.turnIndex, seq, event, drawn })
-  await touch(store, code)
-  return getState(store, code)
+    const noRepeat = r.noRepeat !== false
+    const lastIndex = r.event ? r.event.winnerIndex : null
+    const { index, didReset } = pickWinnerIndex(r.songs.length, r.drawn || [], lastIndex, noRepeat, rng)
+    r.drawn = noRepeat ? (didReset ? [index] : [...(r.drawn || []), index]) : []
+    r.seq = (r.seq || 0) + 1
+    r.event = {
+      seq: r.seq,
+      winnerIndex: index,
+      rarity: rollRarity(rng),
+      singer: current.name,
+      singerId: current.id,
+      turnSeq: r.turnSeq || 0,
+      startAt: now + START_DELAY_MS,
+    }
+  })
+  return publicView(code, room, deviceId, params.haveSongs)
 }
 
-/** Turn weitergeben – aktueller Spieler (oder Gastgeber). */
+/**
+ * Turn weitergeben – Gerät der aktuellen Person oder Gastgeber („Überspringen").
+ * `expectTurnSeq` (optional): verhindert, dass Doppel-Tippen zwei Leute überspringt.
+ */
 export async function nextTurn(store, params, opts = {}) {
   const rng = opts.rng || Math.random
-  const code = params.code
-  const deviceId = String(params.deviceId || '').trim()
-  const meta = await loadMeta(store, code)
-  const players = await loadPlayers(store, code)
-  if (players.length === 0) throw httpError(400, 'no_players')
-  const turn = await loadTurn(store, code)
-  const current = players[turn.turnIndex] || players[0]
-  const isHost = params.hostSecret && params.hostSecret === meta.hostSecret
-  if (!isHost && current.ownerDeviceId !== deviceId) throw httpError(403, 'not_your_turn')
-
-  const { index: nextIndex, streak } = nextTurnIndex(
-    meta.order,
-    turn.turnIndex,
-    players.length,
-    rng,
-    turn.streak || 1,
-  )
-  await saveTurn(store, code, {
-    turnIndex: nextIndex,
-    seq: (turn.seq || 0) + 1,
-    event: turn.event, // letzter Spin bleibt fürs Log; Clients triggern per event.seq
-    drawn: turn.drawn || [],
-    streak,
+  const code = normalizeCode(params.code)
+  const deviceId = requireDevice(params.deviceId)
+  const { room } = await mutate(store, code, (r) => {
+    const players = r.players || []
+    if (players.length === 0) throw httpError(400, 'no_players')
+    if (params.expectTurnSeq != null && Number(params.expectTurnSeq) !== (r.turnSeq || 0)) {
+      throw httpError(409, 'stale')
+    }
+    const current = players[r.turnIndex] || players[0]
+    if (!isHost(r, params.hostSecret) && current.owner !== deviceId) throw httpError(403, 'not_your_turn')
+    const { index, streak } = nextTurnIndex(r.order, r.turnIndex || 0, players.length, rng, r.streak || 1)
+    r.turnIndex = index
+    r.streak = streak
+    r.turnSeq = (r.turnSeq || 0) + 1
   })
-  await touch(store, code)
-  return getState(store, code)
+  return publicView(code, room, deviceId, params.haveSongs)
 }

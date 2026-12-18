@@ -1,0 +1,28 @@
+// Solo/Offline: Raster, Spin, Ergebnis (Karaoke-Link), Zurück-Navigation.
+import { launch, newDevice, check, finish, openOffline } from './lib.mjs'
+
+const b = await launch()
+const p = await newDevice(b)
+await openOffline(p)
+const cols = await p.$eval('.offline-grid', (el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)
+check(cols === 2, `Handy: Playlist-Raster zweispaltig (${cols})`)
+check((await p.locator('.party-bar').count()) === 1, 'Party-Leiste sichtbar')
+
+await p.locator('.offline-card:not(.offline-card-create)').first().click()
+const skip = p.getByRole('button', { name: /Trotzdem spinnen/i })
+await skip.click({ timeout: 2000 }).catch(() => {})
+await p.waitForSelector('.btn-spin', { timeout: 8000 })
+await p.locator('.btn-spin').click()
+await p.waitForSelector('.result', { timeout: 20000 })
+const title = (await p.locator('.result-title').textContent())?.trim()
+const href = await p.locator('.btn-karaoke').getAttribute('href')
+check(!!href && href.startsWith('https://www.youtube.com/results?search_query='), 'Karaoke-Video-Link vorhanden')
+check(!!title && decodeURIComponent(href.replace(/\+/g, ' ')).includes(title), 'Karaoke-Suche enthält den Songtitel')
+check(/karaoke$/i.test(decodeURIComponent(href)), 'Karaoke-Suche endet mit „karaoke"')
+check((await p.locator('.header-back').count()) === 1, 'Ergebnis hat oben „Zurück"')
+await p.locator('.header-back').click()
+await p.waitForSelector('.btn-spin', { timeout: 4000 })
+check(true, 'Zurück führt zum Spin-Screen')
+check(p.errors.length === 0, `keine JS-Fehler (${p.errors.join(' | ')})`)
+await b.close()
+finish('solo')

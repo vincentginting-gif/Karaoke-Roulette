@@ -1,16 +1,8 @@
-import { upstashStore } from './_store.js'
-import { getState } from './_core.js'
-import { readBody, send, sendError, ensureEnabled } from './_http.js'
+import { getState, rateLimit } from './_core.js'
+import { clientIp, endpoint } from './_http.js'
 
-export default async function handler(req, res) {
-  if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'method' })
-  if (!ensureEnabled(res)) return
-  try {
-    const body = await readBody(req)
-    const code = String(body.code || '').trim().toUpperCase()
-    const state = await getState(upstashStore, code)
-    send(res, 200, { ok: true, state })
-  } catch (err) {
-    sendError(res, err)
-  }
-}
+export default endpoint('POST', async ({ body, req, store }) => {
+  // Bremst das Durchprobieren von Raum-Codes.
+  await rateLimit(store, 'join', clientIp(req), 30, 60)
+  return { state: await getState(store, body.code, body.deviceId) }
+})

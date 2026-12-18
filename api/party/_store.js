@@ -1,8 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 //  Upstash-Redis-Store (REST) für den Party-Modus.
-//  Reine I/O-Schicht: GET/SET/RPUSH/LRANGE/LREM/EXPIRE über die
-//  Upstash-REST-API. Die Zugangsdaten kommen aus den Env-Vars, die
-//  die Vercel-Integration automatisch setzt – NICHTS davon im Frontend.
+//  Reine I/O-Schicht. Die Zugangsdaten kommen aus den Env-Vars, die die
+//  Vercel-Integration setzt – NICHTS davon im Frontend.
 // ─────────────────────────────────────────────────────────────
 
 // Je nach Vercel-/Upstash-Integration heißen die Zugangsdaten unterschiedlich –
@@ -27,13 +26,13 @@ async function cmd(args) {
   return data ? data.result : null
 }
 
-/** Store-Interface (async). Dieselbe Form nutzt auch der Test-/Dev-Server. */
+/** Store-Interface (async). Dieselbe Form nutzt der In-Memory-Store für Tests. */
 export const upstashStore = {
   get: (k) => cmd(['GET', k]),
-  set: (k, v, ttl) => (ttl ? cmd(['SET', k, v, 'EX', String(ttl)]) : cmd(['SET', k, v])),
+  set: (k, v, ttlSec) => (ttlSec ? cmd(['SET', k, v, 'EX', String(ttlSec)]) : cmd(['SET', k, v])),
   del: (k) => cmd(['DEL', k]),
-  rpush: (k, v) => cmd(['RPUSH', k, v]),
-  lrange: (k) => cmd(['LRANGE', k, '0', '-1']),
-  lrem: (k, count, v) => cmd(['LREM', k, String(count), v]),
-  expire: (k, ttl) => cmd(['EXPIRE', k, String(ttl)]),
+  /** SET NX PX – true, wenn die Sperre erworben wurde. */
+  setNX: async (k, v, pxMs) => (await cmd(['SET', k, v, 'NX', 'PX', String(pxMs)])) === 'OK',
+  incr: (k) => cmd(['INCR', k]),
+  expire: (k, ttlSec) => cmd(['EXPIRE', k, String(ttlSec)]),
 }

@@ -1,48 +1,51 @@
 // In-Memory-Store mit derselben Schnittstelle wie der Upstash-Store.
 // Für Unit-Tests UND den lokalen Full-Stack-Party-Server (E2E).
-export function createMemStore() {
-  const strings = new Map() // key -> string
-  const lists = new Map() // key -> string[]
-  const expiry = new Map() // key -> timestamp (ms) – rein informativ, kein echtes GC
+// Jede Operation „await"et (wie über das Netz), damit Nebenläufigkeit real
+// verschachtelt wird – so testen wir die Raum-Sperre wirklich.
+const tick = () => new Promise((r) => setImmediate(r))
 
+export function createMemStore() {
+  const data = new Map() // key -> { v: string, exp: number|null }
+  const alive = (k) => {
+    const e = data.get(k)
+    if (!e) return null
+    if (e.exp != null && e.exp <= Date.now()) {
+      data.delete(k)
+      return null
+    }
+    return e
+  }
   return {
     async get(k) {
-      return strings.has(k) ? strings.get(k) : null
+      await tick()
+      const e = alive(k)
+      return e ? e.v : null
     },
-    async set(k, v, ttl) {
-      strings.set(k, String(v))
-      if (ttl) expiry.set(k, Date.now() + ttl * 1000)
+    async set(k, v, ttlSec) {
+      await tick()
+      data.set(k, { v: String(v), exp: ttlSec ? Date.now() + ttlSec * 1000 : null })
     },
     async del(k) {
-      strings.delete(k)
-      lists.delete(k)
+      await tick()
+      data.delete(k)
     },
-    async rpush(k, v) {
-      const arr = lists.get(k) || []
-      arr.push(String(v))
-      lists.set(k, arr)
-      return arr.length
+    async setNX(k, v, pxMs) {
+      await tick()
+      if (alive(k)) return false
+      data.set(k, { v: String(v), exp: Date.now() + pxMs })
+      return true
     },
-    async lrange(k) {
-      return (lists.get(k) || []).slice()
+    async incr(k) {
+      await tick()
+      const e = alive(k)
+      const n = (e ? Number(e.v) || 0 : 0) + 1
+      data.set(k, { v: String(n), exp: e ? e.exp : null })
+      return n
     },
-    async lrem(k, count, v) {
-      const arr = lists.get(k) || []
-      let removed = 0
-      const limit = count === 0 ? Infinity : Math.abs(count)
-      const out = []
-      for (const item of arr) {
-        if (item === String(v) && removed < limit) {
-          removed++
-          continue
-        }
-        out.push(item)
-      }
-      lists.set(k, out)
-      return removed
-    },
-    async expire(k, ttl) {
-      if (strings.has(k) || lists.has(k)) expiry.set(k, Date.now() + ttl * 1000)
+    async expire(k, ttlSec) {
+      await tick()
+      const e = alive(k)
+      if (e) e.exp = Date.now() + ttlSec * 1000
     },
   }
 }

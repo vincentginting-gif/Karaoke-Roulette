@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useI18n } from '../i18n/i18n'
 import { ExternalIcon, MusicNoteIcon, SpotifyIcon, UndoIcon } from './icons'
 import { LanguageSwitcher } from './LanguageSwitcher'
@@ -13,6 +14,8 @@ interface SettingsPanelProps {
   canExportGuest: boolean
   onExportGuest: () => void
   onExitGuest: () => void
+  /** Läuft gerade eine Party? (dann „Party verlassen" statt Startseite) */
+  inParty: boolean
   onClose: () => void
   onDisconnect: () => void
 }
@@ -54,17 +57,68 @@ export function SettingsPanel({
   canExportGuest,
   onExportGuest,
   onExitGuest,
+  inParty,
   onClose,
   onDisconnect,
 }: SettingsPanelProps) {
   const { t } = useI18n()
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  // Barrierefreier Dialog: Fokus hinein, Esc schließt, Tab bleibt im Dialog,
+  // beim Schließen zurück zum auslösenden Element.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null
+    const dialog = dialogRef.current
+    const focusables = () =>
+      Array.from(
+        dialog?.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input, [tabindex]:not([tabindex="-1"])') ??
+          [],
+      )
+    focusables()[0]?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onCloseRef.current()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const items = focusables()
+      if (items.length === 0) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      opener?.focus?.()
+    }
+  }, [])
+
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('settings.title')}>
+      <div
+        className="modal"
+        ref={dialogRef}
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+      >
         <div className="modal-header">
-          <h2 className="modal-title">{t('settings.title')}</h2>
+          <h2 className="modal-title" id="settings-title">
+            {t('settings.title')}
+          </h2>
           <button className="modal-close" onClick={onClose} aria-label={t('settings.close')}>
-            ✕
+            <span aria-hidden="true">✕</span>
           </button>
         </div>
 
@@ -87,6 +141,7 @@ export function SettingsPanel({
             hint={t('settings.surpriseHint')}
           />
 
+          {!inParty && (
           <button className="setting-action" onClick={onReset} disabled={drawnCount === 0}>
             <UndoIcon className="setting-action-icon" />
             <span className="setting-text">
@@ -98,6 +153,7 @@ export function SettingsPanel({
               </span>
             </span>
           </button>
+          )}
 
           {canExportGuest && (
             <button className="setting-action" onClick={onExportGuest}>
@@ -109,12 +165,16 @@ export function SettingsPanel({
             </button>
           )}
 
-          {isGuest ? (
+          {isGuest || inParty ? (
             <button className="setting-action" onClick={onExitGuest}>
               <MusicNoteIcon className="setting-action-icon" />
               <span className="setting-text">
-                <span className="setting-label">{t('settings.exitGuest')}</span>
-                <span className="setting-hint">{t('settings.exitGuestHint')}</span>
+                <span className="setting-label">
+                  {inParty ? t('party.leave') : t('settings.exitGuest')}
+                </span>
+                <span className="setting-hint">
+                  {inParty ? t('settings.leavePartyHint') : t('settings.exitGuestHint')}
+                </span>
               </span>
             </button>
           ) : (

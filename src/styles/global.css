@@ -758,6 +758,26 @@ code {
   color: var(--accent);
   font-weight: 600;
 }
+.result-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: min(420px, 100%);
+  margin-top: 14px;
+}
+.result-links .btn {
+  justify-content: center;
+  padding-inline: 12px;
+  min-height: 48px;
+}
+.btn-karaoke {
+  background: #ff2d55;
+  color: #fff;
+}
+.btn-karaoke:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 12px 30px rgba(255, 45, 85, 0.32);
+}
 .result-actions {
   display: flex;
   gap: 14px;
@@ -2696,6 +2716,28 @@ code {
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 16px;
 }
+/* Handy: zwei Spalten statt riesiger Einzelkacheln (spart viel Scrollen). */
+@media (max-width: 520px) {
+  .offline-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .offline-grid .offline-card {
+    padding: 9px;
+    gap: 9px;
+    border-radius: 16px;
+  }
+  .offline-grid .offline-card-name {
+    font-size: 0.92rem;
+  }
+  .offline-grid .offline-card-desc {
+    font-size: 0.76rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
 .offline-section-row {
   display: flex;
   align-items: baseline;
@@ -3188,7 +3230,7 @@ code {
   height: 70%;
   background: conic-gradient(from 0deg, transparent, rgba(124, 92, 255, 0.16), transparent 40%);
   filter: blur(24px);
-  animation: turn-sweep 5.5s linear infinite;
+  animation: turn-sweep 2.4s var(--ease-out) 1 both; /* einmalig, kein Dauer-Verbrauch */
   pointer-events: none;
 }
 .party-turn-card.is-revealed {
@@ -3266,4 +3308,53 @@ code {
 }
 .party-turn-back {
   margin-top: 6px;
+}
+
+/* Nur für Screenreader sichtbar */
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Party: Verbindung, QR, Überspringen, Beitreten */
+.party-connection {
+  margin: 0 0 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.1);
+  color: #fde68a;
+  font-size: 0.88rem;
+  text-align: center;
+}
+.party-qr-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 4px;
+}
+.party-qr {
+  width: 148px;
+  height: 148px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+.party-skip {
+  font-size: 0.88rem;
+}
+.party-join-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
 }

@@ -1,14 +1,7 @@
-import { upstashStore } from './_store.js'
 import { getState } from './_core.js'
-import { send, sendError, ensureEnabled } from './_http.js'
+import { endpoint } from './_http.js'
 
-export default async function handler(req, res) {
-  if (!ensureEnabled(res)) return
-  try {
-    const code = String((req.query && req.query.code) || '').trim().toUpperCase()
-    const state = await getState(upstashStore, code)
-    send(res, 200, { ok: true, state })
-  } catch (err) {
-    sendError(res, err)
-  }
-}
+// Polling: Geräte-ID im Header (nicht in der URL), `have` = bekannte Songanzahl.
+export default endpoint('GET', async ({ query, req, store }) => ({
+  state: await getState(store, query.code, req.headers['x-device-id'], query.have),
+}))

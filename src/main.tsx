@@ -14,3 +14,12 @@ createRoot(rootEl).render(
     </I18nProvider>
   </StrictMode>,
 )
+
+// Offline-Fähigkeit + „Zum Startbildschirm" (nur im Produktions-Build).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      /* ohne Service Worker läuft die App ganz normal */
+    })
+  })
+}

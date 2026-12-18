@@ -11,6 +11,8 @@ interface PartyResult {
   singer: string
   /** Darf dieses Gerät weitergeben (ist der/die Sänger:in dran)? */
   canNext: boolean
+  /** Aktion läuft (Doppel-Tippen gesperrt). */
+  busy: boolean
   /** Turn an die nächste Person übergeben. */
   onNext: () => void
   /** Nochmal spinnen (gleiche Person, weiter spinnen). */
@@ -22,19 +24,24 @@ interface PartyResult {
 interface ResultProps {
   track: Track
   onAgain: () => void
-  onChangePlaylist: () => void
   /** Party-Modus: Sänger:in anzeigen + „Nächster"-Button statt „nochmal". */
   party?: PartyResult
 }
 
 /** Ergebnisbereich – prominente Präsentation des Gewinner-Songs. */
-export function Result({ track, onAgain, onChangePlaylist, party }: ResultProps) {
+export function Result({ track, onAgain, party }: ResultProps) {
   const { t } = useI18n()
   const [links, setLinks] = useState<PlatformLink[]>([])
 
   // Echte Spotify-Track-ID? (22 Base62-Zeichen). Offline-Songs haben keine –
   // dann wird „Öffnen" zur Spotify-Suche und die Cross-Plattform-Links entfallen.
   const isRealTrack = /^[A-Za-z0-9]{22}$/.test(track.id)
+
+  // YouTube-Suche nach der Karaoke-Version (Instrumental + Text) – ohne Login.
+  const artistPart = track.artist && track.artist !== '—' ? ` ${track.artist}` : ''
+  const karaokeUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(
+    `${track.title}${artistPart} karaoke`,
+  )}`
 
   // Offline-Songs haben kein eigenes Cover -> echtes Cover (iTunes)
   // nachladen, damit der Gewinner ein passendes Cover hat.
@@ -92,24 +99,39 @@ export function Result({ track, onAgain, onChangePlaylist, party }: ResultProps)
       <h2 className="result-title">{track.title}</h2>
       <p className="result-artist">{track.artist}</p>
 
-      <div className="result-actions">
+      {/* Zum Singen: Karaoke-Version (Begleitmusik + Text) + Spotify */}
+      <div className="result-links">
+        <a
+          className="btn btn-karaoke"
+          href={karaokeUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={t('result.karaokeAria', { title: track.title })}
+        >
+          <span aria-hidden="true">🎤</span>
+          {t('result.karaoke')}
+        </a>
         {/* Als echter Link (statt window.open) – funktioniert auf PC und Handy. */}
         <a
           className="btn btn-spotify"
           href={track.spotifyUrl}
           target="_blank"
           rel="noopener noreferrer"
+          aria-label={isRealTrack ? t('result.open') : t('result.search')}
         >
           <ExternalIcon className="btn-icon" />
-          {isRealTrack ? t('result.open') : t('result.search')}
+          {t('result.spotifyShort')}
         </a>
+      </div>
+
+      <div className="result-actions">
         {party ? (
           party.canNext ? (
             <>
-              <button className="btn btn-ghost" onClick={party.onAgain}>
-                🔁 {t('party.again')}
+              <button className="btn btn-ghost" onClick={party.onAgain} disabled={party.busy}>
+                <span aria-hidden="true">🔁</span> {t('party.again')}
               </button>
-              <button className="btn btn-primary" onClick={party.onNext}>
+              <button className="btn btn-primary" onClick={party.onNext} disabled={party.busy}>
                 <DiceIcon className="btn-icon" />
                 {t('party.next')}
               </button>
@@ -153,13 +175,9 @@ export function Result({ track, onAgain, onChangePlaylist, party }: ResultProps)
         </div>
       )}
 
-      {party ? (
+      {party && (
         <button className="btn btn-ghost result-switch" onClick={party.onBackToLobby}>
-          🎉 {t('party.back')}
-        </button>
-      ) : (
-        <button className="btn btn-ghost result-switch" onClick={onChangePlaylist}>
-          🔀 {t('result.switch')}
+          <span aria-hidden="true">🎉</span> {t('party.back')}
         </button>
       )}
     </section>

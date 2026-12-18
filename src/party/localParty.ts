@@ -1,12 +1,20 @@
 import { useCallback, useRef, useState } from 'react'
-import type { PartyState, Rarity, TurnOrder } from './types'
+import type { PartyPlayer, PartyState, Rarity, TurnOrder } from './types'
 
 // ─────────────────────────────────────────────────────────────
 //  Lokale Party (ein Gerät, KEIN Server / kein Upstash nötig).
 //  Gleiche Spielmechanik wie online – Namen, Reihenfolge, „schon
-//  gesungen", Gewinner + Gold – nur komplett im Browser.
-//  Zum Handy-Herumreichen und für Leute ohne eigenes Handy.
+//  gesungen", Gewinner + Gold – nur komplett im Browser. Der Stand wird
+//  gespeichert, damit ein Reload / gesperrtes Handy die Party nicht beendet.
 // ─────────────────────────────────────────────────────────────
+
+const KEY = 'kr.party.local'
+
+interface Model {
+  state: PartyState
+  drawn: number[]
+  streak: number
+}
 
 function genId(): string {
   try {
@@ -26,15 +34,9 @@ function rollRarity(): Rarity {
   return 'milspec'
 }
 
-function pickWinnerIndex(
-  count: number,
-  drawn: number[],
-  lastIndex: number | null,
-  noRepeat: boolean,
-): { index: number; didReset: boolean } {
+function pickWinnerIndex(count: number, drawn: number[], lastIndex: number | null, noRepeat: boolean) {
   if (count <= 1) return { index: 0, didReset: false }
-  let candidates: number[] = []
-  for (let i = 0; i < count; i++) candidates.push(i)
+  let candidates = Array.from({ length: count }, (_, i) => i)
   let didReset = false
   if (noRepeat) {
     const set = new Set(drawn)
@@ -52,17 +54,11 @@ function pickWinnerIndex(
   return { index: candidates[Math.floor(Math.random() * candidates.length)], didReset }
 }
 
-// Zufällig, aber max. 2× dieselbe Person hintereinander. Gibt Index + Streak.
-function nextIndex(
-  order: TurnOrder,
-  turnIndex: number,
-  n: number,
-  streak: number,
-): { index: number; streak: number } {
-  if (n <= 1) return { index: 0, streak: 1 }
+/** Zufällig, aber max. 2× dieselbe Person hintereinander. */
+function nextIndex(order: TurnOrder, turnIndex: number, n: number, streak: number) {
+  if (n <= 1) return { index: 0, streak: Math.min(streak + 1, 2) }
   if (order === 'random') {
-    let candidates: number[] = []
-    for (let i = 0; i < n; i++) candidates.push(i)
+    let candidates = Array.from({ length: n }, (_, i) => i)
     if (streak >= 2) candidates = candidates.filter((i) => i !== turnIndex)
     const index = candidates[Math.floor(Math.random() * candidates.length)]
     return { index, streak: index === turnIndex ? streak + 1 : 1 }
@@ -70,110 +66,189 @@ function nextIndex(
   return { index: (turnIndex + 1) % n, streak: 1 }
 }
 
+function load(): Model | null {
+  try {
+    const m = JSON.parse(localStorage.getItem(KEY) || 'null')
+    if (m && m.state && Array.isArray(m.state.players) && Array.isArray(m.state.meta?.songs)) return m
+  } catch {
+    /* defekt/blockiert */
+  }
+  return null
+}
+function persist(m: Model | null): void {
+  try {
+    if (m) localStorage.setItem(KEY, JSON.stringify(m))
+    else localStorage.removeItem(KEY)
+  } catch {
+    /* Speicher voll – Party läuft trotzdem weiter */
+  }
+}
+
 /** Gleiche Schnittstelle wie `useParty`, aber ohne Netzwerk. */
 export function useLocalParty() {
-  const [state, setState] = useState<PartyState | null>(null)
-  const drawnRef = useRef<number[]>([])
-  const streakRef = useRef(1)
+  const modelRef = useRef<Model | null>(null)
+  const [restored] = useState(() => {
+    modelRef.current = load()
+    return modelRef.current != null
+  })
+  const [state, setState] = useState<PartyState | null>(() => modelRef.current?.state ?? null)
 
-  const create = useCallback((name: string, songs: string[]) => {
-    drawnRef.current = []
-    streakRef.current = 1
-    setState({
-      code: 'LOKAL',
-      meta: { name: name || 'Party', songs, order: 'manual', noRepeat: true },
-      players: [],
-      turnIndex: 0,
-      seq: 0,
-      event: null,
-      drawnCount: 0,
-    })
+  /** Neues Modell übernehmen (rev +1), speichern, rendern. */
+  const commit = useCallback((m: Model | null) => {
+    if (m) m.state = { ...m.state, rev: m.state.rev + 1 }
+    modelRef.current = m
+    persist(m)
+    setState(m ? m.state : null)
   }, [])
 
-  const addName = useCallback((name: string) => {
-    const n = name.trim()
-    if (!n) return
-    setState((s) =>
-      s ? { ...s, players: [...s.players, { id: genId(), name: n, ownerDeviceId: 'local' }] } : s,
-    )
-  }, [])
+  const update = useCallback(
+    (fn: (m: Model) => Model | null) => {
+      const cur = modelRef.current
+      if (!cur) return
+      const next = fn(cur)
+      if (next) commit(next)
+    },
+    [commit],
+  )
 
-  const removeName = useCallback((id: string) => {
-    setState((s) => {
-      if (!s) return s
-      const players = s.players.filter((p) => p.id !== id)
-      const turnIndex = s.turnIndex >= players.length ? 0 : s.turnIndex
-      return { ...s, players, turnIndex }
-    })
-  }, [])
+  const create = useCallback(
+    (name: string, songs: string[]) => {
+      commit({
+        state: {
+          code: 'LOKAL',
+          rev: 0,
+          meta: { name: name || 'Party', songs, songCount: songs.length, order: 'manual', noRepeat: true },
+          players: [],
+          turnIndex: 0,
+          turnSeq: 0,
+          seq: 0,
+          event: null,
+          drawnCount: 0,
+        },
+        drawn: [],
+        streak: 1,
+      })
+    },
+    [commit],
+  )
 
-  const setOrder = useCallback((order: TurnOrder) => {
-    setState((s) => (s ? { ...s, meta: { ...s.meta, order } } : s))
-  }, [])
+  const addName = useCallback(
+    async (raw: string) => {
+      const name = raw.replace(/\s+/g, ' ').trim().slice(0, 40)
+      if (!name) return
+      update((m) => {
+        if (m.state.players.length >= 50) return null
+        const p: PartyPlayer = { id: genId(), name, mine: true }
+        return { ...m, state: { ...m.state, players: [...m.state.players, p] } }
+      })
+    },
+    [update],
+  )
 
-  const setNoRepeat = useCallback((noRepeat: boolean) => {
-    setState((s) => (s ? { ...s, meta: { ...s.meta, noRepeat } } : s))
-  }, [])
+  const removeName = useCallback(
+    async (id: string) => {
+      update((m) => {
+        const idx = m.state.players.findIndex((p) => p.id === id)
+        if (idx < 0) return null
+        const players = m.state.players.filter((_, i) => i !== idx)
+        const n = players.length
+        let ti = m.state.turnIndex
+        if (idx < ti) ti -= 1
+        ti = n ? ((ti % n) + n) % n : 0
+        const wasCurrent = idx === m.state.turnIndex
+        return {
+          ...m,
+          streak: wasCurrent ? 1 : m.streak,
+          state: { ...m.state, players, turnIndex: ti, turnSeq: m.state.turnSeq + (wasCurrent ? 1 : 0) },
+        }
+      })
+    },
+    [update],
+  )
 
-  const addSong = useCallback(async (song: string) => {
-    const s = song.trim()
-    if (!s) return
-    setState((st) => (st ? { ...st, meta: { ...st.meta, songs: [...st.meta.songs, s] } } : st))
-  }, [])
+  const setOrder = useCallback(
+    async (order: TurnOrder) => update((m) => ({ ...m, state: { ...m.state, meta: { ...m.state.meta, order } } })),
+    [update],
+  )
+
+  const setNoRepeat = useCallback(
+    async (noRepeat: boolean) =>
+      update((m) => ({
+        ...m,
+        drawn: noRepeat ? m.drawn : [],
+        state: { ...m.state, drawnCount: noRepeat ? m.drawn.length : 0, meta: { ...m.state.meta, noRepeat } },
+      })),
+    [update],
+  )
+
+  const addSong = useCallback(
+    async (raw: string) => {
+      const song = raw.replace(/\s+/g, ' ').trim().slice(0, 200)
+      if (!song) return
+      update((m) => {
+        const songs = [...m.state.meta.songs, song]
+        return { ...m, state: { ...m.state, meta: { ...m.state.meta, songs, songCount: songs.length } } }
+      })
+    },
+    [update],
+  )
 
   const spin = useCallback(async () => {
-    setState((s) => {
-      if (!s || s.players.length === 0) return s
+    update((m) => {
+      const s = m.state
+      if (s.players.length === 0 || s.meta.songs.length === 0) return null
       const noRepeat = s.meta.noRepeat
-      const last = s.event ? s.event.winnerIndex : null
-      const { index, didReset } = pickWinnerIndex(s.meta.songs.length, drawnRef.current, last, noRepeat)
-      drawnRef.current = noRepeat ? (didReset ? [index] : [...drawnRef.current, index]) : []
-      const current = s.players[s.turnIndex]
+      const { index, didReset } = pickWinnerIndex(s.meta.songs.length, m.drawn, s.event?.winnerIndex ?? null, noRepeat)
+      const drawn = noRepeat ? (didReset ? [index] : [...m.drawn, index]) : []
+      const current = s.players[s.turnIndex] ?? s.players[0]
       const seq = s.seq + 1
       return {
-        ...s,
-        seq,
-        drawnCount: drawnRef.current.length,
-        event: {
+        ...m,
+        drawn,
+        state: {
+          ...s,
           seq,
-          winnerIndex: index,
-          rarity: rollRarity(),
-          singer: current?.name ?? '—',
-          singerId: current?.id ?? '',
-          startAt: Date.now(),
+          drawnCount: drawn.length,
+          event: {
+            seq,
+            winnerIndex: index,
+            rarity: rollRarity(),
+            singer: current.name,
+            singerId: current.id,
+            turnSeq: s.turnSeq,
+            startAt: Date.now(),
+          },
         },
       }
     })
-  }, [])
+  }, [update])
 
   const next = useCallback(async () => {
-    setState((s) => {
-      if (!s || s.players.length === 0) return s
-      const { index, streak } = nextIndex(s.meta.order, s.turnIndex, s.players.length, streakRef.current)
-      streakRef.current = streak
-      return { ...s, turnIndex: index, seq: s.seq + 1 }
+    update((m) => {
+      const s = m.state
+      if (s.players.length === 0) return null
+      const { index, streak } = nextIndex(s.meta.order, s.turnIndex, s.players.length, m.streak)
+      return { ...m, streak, state: { ...s, turnIndex: index, turnSeq: s.turnSeq + 1 } }
     })
-  }, [])
+  }, [update])
 
-  const leave = useCallback(() => {
-    drawnRef.current = []
-    streakRef.current = 1
-    setState(null)
-  }, [])
+  const leave = useCallback(() => commit(null), [commit])
 
   return {
     state,
-    deviceId: 'local',
-    isHost: true,
     session: null as { code: string; hostSecret?: string } | null,
+    isHost: true,
+    connectionLost: false,
+    restored,
     create,
+    leave,
     addName,
     removeName,
+    addSong,
     setOrder,
     setNoRepeat,
-    addSong,
     spin,
     next,
-    leave,
+    skip: next,
   }
 }
