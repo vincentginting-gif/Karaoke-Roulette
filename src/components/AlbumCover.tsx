@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { MusicNoteIcon } from './icons'
 
 interface AlbumCoverProps {
   url: string | null
@@ -25,7 +24,9 @@ export function AlbumCover({ url, alt, className, decorative }: AlbumCoverProps)
         className={`cover cover-fallback ${className ?? ''}`}
         {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': alt })}
       >
-        <MusicNoteIcon className="cover-fallback-icon" />
+        <span className="cover-initial" aria-hidden="true">
+          {(alt.trim()[0] || '♪').toUpperCase()}
+        </span>
       </div>
     )
   }

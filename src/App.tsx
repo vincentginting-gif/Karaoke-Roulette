@@ -62,7 +62,7 @@ import { useParty } from './party/useParty'
 import { useLocalParty } from './party/localParty'
 import { partyHealth, toLocalTime } from './party/partyClient'
 import { LanguageSwitcher } from './components/LanguageSwitcher'
-import { GearIcon } from './components/icons'
+import { CloseIcon, GearIcon } from './components/icons'
 import { tr, useI18n } from './i18n/i18n'
 
 // Selten genutzte Bereiche erst bei Bedarf laden (kleinerer Start-Download):
@@ -231,6 +231,7 @@ export function App() {
   const [partyJoinError, setPartyJoinError] = useState<string | null>(null)
   const [partyBusy, setPartyBusy] = useState(false)
   const [winnerRarity, setWinnerRarity] = useState<string | null>(null) // Party: synchrone Rarity
+  const [resultRarity, setResultRarity] = useState<string | null>(null) // fürs Ergebnis
 
   // Playlists (nur bei Bedarf geladen)
   const [playlists, setPlaylists] = useState<Playlist[]>([])
@@ -847,7 +848,8 @@ export function App() {
     })
   }, [])
 
-  const onRouletteComplete = useCallback(() => {
+  const onRouletteComplete = useCallback((rarity: string) => {
+    setResultRarity(rarity)
     if (winner) setLastWinnerId(winner.id)
     setView('result')
   }, [winner])
@@ -1390,6 +1392,7 @@ export function App() {
         surprise={surpriseMode}
         rarity={partyMode ? winnerRarity : null}
         singer={partyMode ? party.state?.event?.singer ?? null : null}
+        title={(homePlaylist ?? activePlaylist).name}
         onComplete={onRouletteComplete}
       />
     )
@@ -1397,6 +1400,7 @@ export function App() {
     content = (
       <Result
         track={winner}
+        rarity={resultRarity}
         onAgain={spin}
         party={
           partyMode && party.state
@@ -1416,7 +1420,7 @@ export function App() {
     // Kurzer „Cover werden geladen…"-Moment vor dem ersten Spin.
     content = (
       <section className="stage stage-center fade-in cover-loading">
-        <p className="cover-loading-title">🎵 {t('offline.loadingCovers')}</p>
+        <p className="cover-loading-title">{t('offline.loadingCovers')}</p>
         <div className="conv-progress-bar cover-loading-bar">
           <div
             className="conv-progress-fill"
@@ -1440,6 +1444,7 @@ export function App() {
     ) : (
       <Home
         playlist={homePlaylist ?? activePlaylist}
+        preview={pool.slice(0, 7)}
         onSpin={spin}
         onManageSongs={() => setView('manage')}
         onReset={resetDrawn}
@@ -1475,7 +1480,7 @@ export function App() {
         <div className="toast toast-ok" role="status">
           <span className="toast-text">{notice}</span>
           <button className="toast-close" onClick={() => setNotice(null)} aria-label={t('common.dismiss')}>
-            <span aria-hidden="true">✕</span>
+            <CloseIcon className="toast-close-icon" />
           </button>
         </div>
       )}
@@ -1543,8 +1548,7 @@ function Shell({ children, onOpenSettings, onBack }: ShellProps) {
         {/* Rechts: Zurück */}
         <div className="app-header-right">
           {onBack && (
-            <button className="btn btn-ghost header-back" onClick={onBack} aria-label={t('common.back')}>
-              <span aria-hidden="true">←</span>
+            <button className="header-back" onClick={onBack} aria-label={t('common.back')}>
               <span className="header-back-label">{t('common.back')}</span>
             </button>
           )}

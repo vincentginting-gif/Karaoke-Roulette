@@ -4,7 +4,7 @@ import { useI18n } from '../i18n/i18n'
 import { fetchPlatformLinks, songlinkPageUrl, type PlatformLink } from '../spotify/odesli'
 import { cachedCover, coverAt, fetchCover } from '../spotify/itunes'
 import { AlbumCover } from './AlbumCover'
-import { DiceIcon, ExternalIcon } from './icons'
+import { ExternalIcon } from './icons'
 
 interface PartyResult {
   /** Name der Person, die jetzt singt. */
@@ -26,10 +26,12 @@ interface ResultProps {
   onAgain: () => void
   /** Party-Modus: Sänger:in anzeigen + „Nächster"-Button statt „nochmal". */
   party?: PartyResult
+  /** Seltenheit des Gewinners (färbt Cover-Rahmen und Plakette). */
+  rarity?: string | null
 }
 
 /** Ergebnisbereich – prominente Präsentation des Gewinner-Songs. */
-export function Result({ track, onAgain, party }: ResultProps) {
+export function Result({ track, onAgain, party, rarity }: ResultProps) {
   const { t } = useI18n()
   // Fokus auf den Songtitel: Screenreader sagen das Ergebnis an, Tastatur
   // landet direkt bei den Aktionen.
@@ -91,7 +93,7 @@ export function Result({ track, onAgain, party }: ResultProps) {
   }, [track.spotifyUrl, isRealTrack])
 
   return (
-    <section className="stage stage-center result result-in">
+    <section className="stage stage-center result result-in k-result" data-rarity={rarity || undefined}>
       {party ? (
         <p className="result-singer-banner">{t('party.sings', { name: party.singer })}</p>
       ) : (
@@ -101,6 +103,8 @@ export function Result({ track, onAgain, party }: ResultProps) {
       <div className="result-cover-wrap glow-strong">
         <AlbumCover url={coverAt(cover, 600)} alt={`${track.title} – ${track.artist}`} className="result-cover" />
       </div>
+
+      {rarity && <p className="k-pill">{t(`rarity.${rarity}`)}</p>}
 
       <h2 className="result-title" ref={titleRef} tabIndex={-1}>
         {track.title}
@@ -116,7 +120,6 @@ export function Result({ track, onAgain, party }: ResultProps) {
           rel="noopener noreferrer"
           aria-label={t('result.karaokeAria', { title: track.title })}
         >
-          <span aria-hidden="true">🎤</span>
           {t('result.karaoke')}
         </a>
         {/* Als echter Link (statt window.open) – funktioniert auf PC und Handy. */}
@@ -130,30 +133,31 @@ export function Result({ track, onAgain, party }: ResultProps) {
           <ExternalIcon className="btn-icon" />
           {t('result.spotifyShort')}
         </a>
+        {!party && (
+          <button className="btn btn-ghost result-again" onClick={onAgain}>
+            {t('result.again')}
+          </button>
+        )}
       </div>
 
+      {party && (
       <div className="result-actions">
-        {party ? (
+        {(
           party.canNext ? (
             <>
               <button className="btn btn-ghost" onClick={party.onAgain} disabled={party.busy}>
-                <span aria-hidden="true">🔁</span> {t('party.again')}
+                {t('party.again')}
               </button>
               <button className="btn btn-primary" onClick={party.onNext} disabled={party.busy}>
-                <DiceIcon className="btn-icon" />
                 {t('party.next')}
               </button>
             </>
           ) : (
             <span className="result-wait">{t('party.waitNext', { name: party.singer })}</span>
           )
-        ) : (
-          <button className="btn btn-primary" onClick={onAgain}>
-            <DiceIcon className="btn-icon" />
-            {t('result.again')}
-          </button>
         )}
       </div>
+      )}
 
       {isRealTrack && (
         <div className="result-cross">
@@ -163,7 +167,7 @@ export function Result({ track, onAgain, party }: ResultProps) {
             target="_blank"
             rel="noreferrer"
           >
-            🌐 {t('result.openElsewhere')}
+            {t('result.openElsewhere')}
           </a>
           {links.length > 0 && (
             <div className="result-cross-chips">
@@ -184,8 +188,8 @@ export function Result({ track, onAgain, party }: ResultProps) {
       )}
 
       {party && (
-        <button className="btn btn-ghost result-switch" onClick={party.onBackToLobby}>
-          <span aria-hidden="true">🎉</span> {t('party.back')}
+        <button className="k-text-btn result-switch" onClick={party.onBackToLobby}>
+          {t('party.back')}
         </button>
       )}
     </section>

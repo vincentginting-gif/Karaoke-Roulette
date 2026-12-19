@@ -6,7 +6,7 @@
 //  - /assets/* (Dateinamen mit Hash, ändern sich nie): Cache zuerst.
 //  - /api/* und fremde Domains: NIE cachen (Party/Live-Daten, Cover-Bilder
 //    laufen über den normalen Browser-Cache).
-const VERSION = 'kr-v1'
+const VERSION = 'kr-v2'
 const SHELL = `${VERSION}-shell`
 const ASSETS = `${VERSION}-assets`
 const PRECACHE = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']

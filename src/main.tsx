@@ -4,6 +4,7 @@ import { App } from './App'
 import { I18nProvider } from './i18n/i18n'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import './styles/global.css'
+import './styles/klar.css'
 
 const rootEl = document.getElementById('root')
 if (!rootEl) throw new Error('Root-Element #root nicht gefunden.')

@@ -88,3 +88,62 @@ export function SearchIcon({ className }: { className?: string }) {
     </svg>
   )
 }
+
+type IconProps = { className?: string }
+const line = {
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.8,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true,
+}
+
+export function PlusIcon({ className }: IconProps) {
+  return (
+    <svg className={className} {...line}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  )
+}
+
+export function ChevronIcon({ className }: IconProps) {
+  return (
+    <svg className={className} {...line} strokeWidth={2.4}>
+      <path d="M9 5l7 7-7 7" />
+    </svg>
+  )
+}
+
+export function ShareIcon({ className }: IconProps) {
+  return (
+    <svg className={className} {...line}>
+      <path d="M12 15V4M8 8l4-4 4 4M6 12v6a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-6" />
+    </svg>
+  )
+}
+
+export function PencilIcon({ className }: IconProps) {
+  return (
+    <svg className={className} {...line}>
+      <path d="M4 20h4l10-10-4-4L4 16v4zM13 7l4 4" />
+    </svg>
+  )
+}
+
+export function TrashIcon({ className }: IconProps) {
+  return (
+    <svg className={className} {...line}>
+      <path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6" />
+    </svg>
+  )
+}
+
+export function CloseIcon({ className }: IconProps) {
+  return (
+    <svg className={className} {...line} strokeWidth={2.4}>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  )
+}

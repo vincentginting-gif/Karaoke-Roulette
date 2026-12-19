@@ -4,15 +4,14 @@ import { useI18n } from '../i18n/i18n'
 import type { PartyState, TurnOrder } from '../party/types'
 import { playStop, playTick, unlockAudio } from '../roulette/audio'
 import { Logo } from './Logo'
-import { DiceIcon } from './icons'
+import { CloseIcon } from './icons'
 
 /** Hinweis, wenn der Party-Server gerade nicht erreichbar ist. */
 function ConnectionBanner({ show }: { show: boolean }) {
   const { t } = useI18n()
   if (!show) return null
   return (
-    <p className="party-connection" role="status">
-      <span aria-hidden="true">⚠️</span> {t('party.connectionLost')}
+    <p className="party-connection" role="status"> {t('party.connectionLost')}
     </p>
   )
 }
@@ -120,16 +119,14 @@ export function PartyLobby({
             <span className="party-code" aria-label={state.code.split('').join(' ')}>
               {state.code}
             </span>
-            <button className="offline-link-btn" onClick={onCopyLink}>
-              <span aria-hidden="true">🔗</span> {t('party.copyLink')}
+            <button className="offline-link-btn" onClick={onCopyLink}> {t('party.copyLink')}
             </button>
             {joinLink && (
               <button
                 className="offline-link-btn"
                 onClick={() => setShowQr((v) => !v)}
                 aria-expanded={showQr}
-              >
-                <span aria-hidden="true">▦</span> {t('party.qr')}
+              > {t('party.qr')}
               </button>
             )}
           </div>
@@ -151,9 +148,7 @@ export function PartyLobby({
         ) : (
           <>
             <p className="party-turn-label">{t('party.turn')}</p>
-            <p className="party-turn-name" aria-live="polite">
-              <span aria-hidden="true">🎤 </span>
-              {singer}
+            <p className="party-turn-name" aria-live="polite"> {singer}
             </p>
             {isMyTurn ? (
               <button
@@ -162,15 +157,13 @@ export function PartyLobby({
                 disabled={!ready || busy}
                 aria-busy={busy}
               >
-                <DiceIcon className="btn-icon" />
-                {busy ? t('party.spinning') : t('party.spin')}
+                    {busy ? t('party.spinning') : t('party.spin')}
               </button>
             ) : (
               <p className="party-wait">{t('party.waitTurn', { name: singer })}</p>
             )}
             {canSkip && (
-              <button className="btn btn-ghost party-skip" onClick={onSkip} disabled={busy}>
-                <span aria-hidden="true">⏭</span> {t('party.skip', { name: singer })}
+              <button className="btn btn-ghost party-skip" onClick={onSkip} disabled={busy}> {t('party.skip', { name: singer })}
               </button>
             )}
           </>
@@ -188,7 +181,6 @@ export function PartyLobby({
             return (
               <li key={p.id} className={`party-player${active ? ' is-active' : ''}`}>
                 <span className="party-player-name">
-                  {active && <span aria-hidden="true">🎤 </span>}
                   {p.name}
                   {active && <span className="sr-only"> – {t('party.turn')}</span>}
                 </span>
@@ -199,7 +191,7 @@ export function PartyLobby({
                     aria-label={t('party.removeName', { name: p.name })}
                     title={t('party.removeName', { name: p.name })}
                   >
-                    <span aria-hidden="true">✕</span>
+                    <CloseIcon className="k-tool-icon" />
                   </button>
                 )}
               </li>
@@ -224,8 +216,7 @@ export function PartyLobby({
             maxLength={40}
             enterKeyHint="done"
           />
-          <button className="btn btn-ghost" type="submit" disabled={!name.trim()}>
-            <span aria-hidden="true">＋</span> {t('party.addName')}
+          <button className="btn btn-ghost" type="submit" disabled={!name.trim()}> {t('party.addName')}
           </button>
         </form>
         <p className="party-hint">{t('party.addHint')}</p>
@@ -233,9 +224,7 @@ export function PartyLobby({
 
       {/* Songs der Playlist (komplett, scrollbar) + hinzufügen */}
       <div className="party-players">
-        <h3 className="offline-section">
-          <span aria-hidden="true">🎵 </span>
-          {t('party.songs')} ({state.meta.songs.length})
+        <h3 className="offline-section"> {t('party.songs')} ({state.meta.songs.length})
         </h3>
         <ol className="party-song-list" tabIndex={0} aria-label={t('party.songs')}>
           {state.meta.songs.map((s, i) => (
@@ -264,8 +253,7 @@ export function PartyLobby({
             maxLength={120}
             enterKeyHint="done"
           />
-          <button className="btn btn-ghost" type="submit" disabled={!song.trim()}>
-            <span aria-hidden="true">＋</span> {t('party.addSong')}
+          <button className="btn btn-ghost" type="submit" disabled={!song.trim()}> {t('party.addSong')}
           </button>
         </form>
       </div>
@@ -390,14 +378,9 @@ export function PartyTurn({
     <section className="stage stage-center fade-in party-turn-screen">
       <ConnectionBanner show={connectionLost} />
       <div className={`party-turn-card${revealed ? ' is-revealed' : ''}`}>
-        <p className="party-turn-kicker">
-          <span aria-hidden="true">🎶 </span>
-          {t('party.nextTurn')}
+        <p className="party-turn-kicker"> {t('party.nextTurn')}
         </p>
         <div className={`party-turn-slot${revealed ? ' is-revealed' : ' is-shuffling'}`} aria-hidden={!revealed}>
-          <span className="party-turn-mic" aria-hidden="true">
-            🎤
-          </span>
           <span className="party-turn-name-text">{display}</span>
         </div>
         {/* Für Screenreader nur das Endergebnis ansagen, nicht jedes Zwischen-Namen. */}
@@ -411,15 +394,13 @@ export function PartyTurn({
             disabled={!ready || !revealed || busy}
             aria-busy={busy}
           >
-            <DiceIcon className="btn-icon" />
             {busy ? t('party.spinning') : t('party.spin')}
           </button>
         ) : (
           <p className="party-wait">{revealed ? t('party.waitTurn', { name: singer }) : '…'}</p>
         )}
         {canSkip && revealed && (
-          <button className="btn btn-ghost party-skip" onClick={onSkip} disabled={busy}>
-            <span aria-hidden="true">⏭</span> {t('party.skip', { name: singer })}
+          <button className="btn btn-ghost party-skip" onClick={onSkip} disabled={busy}> {t('party.skip', { name: singer })}
           </button>
         )}
       </div>

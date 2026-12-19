@@ -6,6 +6,7 @@ import { easeOutCase } from '../roulette/easing'
 import { playStart, playStop, playTick } from '../roulette/audio'
 import { fireGoldConfetti } from '../roulette/confetti'
 import { AlbumCover } from './AlbumCover'
+import { RarityLegend } from './RarityLegend'
 
 interface RouletteProps {
   /** Vorgebauter Strip; der Gewinner sitzt an `winnerIndex`. */
@@ -18,8 +19,10 @@ interface RouletteProps {
   rarity?: string | null
   /** Party: Name der Person, die singt – kurze Einblendung zu Beginn. */
   singer?: string | null
-  /** Wird aufgerufen, wenn die Animation vollständig gestoppt ist. */
-  onComplete: () => void
+  /** Name der Playlist (Überschrift, wie auf dem Spin-Screen). */
+  title?: string
+  /** Wird aufgerufen, wenn die Animation vollständig gestoppt ist – mit der Rarity des Gewinners. */
+  onComplete: (rarity: string) => void
 }
 
 const DURATION_MS = 5800
@@ -82,7 +85,7 @@ function rollWinnerRarity(): string {
  * wird (nicht aus Frame-Inkrementen), landet IMMER derselbe Song –
  * unabhängig von der Bildwiederholrate.
  */
-export function Roulette({ strip, winnerIndex, soundEnabled, surprise, rarity, singer, onComplete }: RouletteProps) {
+export function Roulette({ strip, winnerIndex, soundEnabled, surprise, rarity, singer, title, onComplete }: RouletteProps) {
   const { t } = useI18n()
   const viewportRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
@@ -157,7 +160,7 @@ export function Roulette({ strip, winnerIndex, soundEnabled, surprise, rarity, s
       // Jackpot! Gold-Gewinner -> Konfetti-Feuerwerk.
       if (winnerRarity === 'gold') fireGoldConfetti()
       // Kurz den Gewinner unter dem Marker zeigen, dann direkt das Ergebnis.
-      timeoutId = window.setTimeout(() => onCompleteRef.current(), reduceMotion ? 250 : 450)
+      timeoutId = window.setTimeout(() => onCompleteRef.current(winnerRarity), reduceMotion ? 250 : 450)
     }
 
     const frame = (ts: number) => {
@@ -193,20 +196,19 @@ export function Roulette({ strip, winnerIndex, soundEnabled, surprise, rarity, s
   }, [strip, winnerIndex])
 
   return (
-    <section className="stage stage-center roulette fade-in">
-      {singer ? (
-        <p className="roulette-singer">
-          <span aria-hidden="true">🎤 </span>
-          {t('party.singerUp', { name: singer })}
+    <section className="stage roulette fade-in k-screen k-spin">
+      <div className="k-head">
+        {title && <h1 className="k-title">{title}</h1>}
+        <p className="k-sub">
+          {singer ? t('party.singerUp', { name: singer }) : surprise ? t('roulette.surprise') : t('roulette.which')}
         </p>
-      ) : (
-        <p className="roulette-hint">{surprise ? t('roulette.surprise') : t('roulette.which')}</p>
-      )}
+      </div>
 
       {/* Screenreader: nur „dreht…" ansagen, nicht 55 vorbeiziehende Karten. */}
       <p className="sr-only" role="status">
         {t('roulette.spinningSr')}
       </p>
+      <div className="k-reel-area">
       <div className="roulette-viewport" ref={viewportRef} aria-hidden="true">
         {/* Fester Marker in der Mitte: eine saubere Linie mit bündigen Pfeilen */}
         <div className="roulette-marker" aria-hidden="true">
@@ -250,6 +252,12 @@ export function Roulette({ strip, winnerIndex, soundEnabled, surprise, rarity, s
           })}
         </div>
       </div>
+        <RarityLegend />
+      </div>
+
+      <button className="btn btn-primary btn-spin k-cta" disabled>
+        {t('roulette.spinning')}
+      </button>
     </section>
   )
 }

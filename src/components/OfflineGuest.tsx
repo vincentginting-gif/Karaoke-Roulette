@@ -4,7 +4,7 @@ import { parseList, type ParsedLine } from '../spotify/convert'
 import { KARAOKE_PRESETS } from '../data/karaokePresets'
 import type { UserPlaylist } from '../data/userPlaylists'
 import { Logo } from './Logo'
-import { DiceIcon } from './icons'
+import { ChevronIcon, DiceIcon, PencilIcon, PlusIcon, ShareIcon, TrashIcon } from './icons'
 
 interface OfflineGuestProps {
   /** Startet das Roulette mit einer fertigen Playlist. */
@@ -37,9 +37,9 @@ interface OfflineGuestProps {
 }
 
 /**
- * Offline-Auswahl (der Hauptweg). Oben die eigenen (gespeicherten) Playlists
- * inkl. „Neue Playlist erstellen", darunter die fertigen Karaoke-Playlists.
- * Der Zurück-Weg läuft über den globalen Header-Button.
+ * Start-Screen: Umschalter „Allein / Party", darunter die eigenen und die
+ * fertigen Playlists als schlichte Listen. Im Party-Tab wählt man erst die
+ * Art der Party und dann die Playlist dafür.
  */
 export function OfflineGuest({
   onStart,
@@ -62,174 +62,183 @@ export function OfflineGuest({
 }: OfflineGuestProps) {
   const { t } = useI18n()
   const fileRef = useRef<HTMLInputElement>(null)
+  const [tab, setTab] = useState<'solo' | 'party'>(partyPick ? 'party' : 'solo')
+  const showLists = tab === 'solo' || partyPick
+
+  const pickTab = (next: 'solo' | 'party') => {
+    if (next === 'solo' && partyPick) onCancelParty()
+    setTab(next)
+  }
 
   return (
-    <section className="stage fade-in offline-home">
-      <header className="offline-header">
-        <div className="offline-header-logo" aria-hidden="true">
-          <Logo />
-        </div>
-        <div className="offline-header-text">
-          <h2 className="offline-heading">{t('offline.title')}</h2>
-          <p className="offline-subheading">{t('offline.pickHint')}</p>
-        </div>
-      </header>
+    <section className="stage fade-in k-screen">
+      <div className="k-brand">
+        <Logo className="k-logo" />
+        <h1 className="k-large-title">Karaoke Roulette</h1>
+      </div>
 
-      {/* Party-Leiste: lokal (ein Gerät) immer, „mehrere Geräte" nur mit Server */}
-      {partyPick ? (
-        <div className="party-bar party-bar-pick">
-          <span className="party-bar-text">
-            <span aria-hidden="true">🎉 </span>
+      <div className="k-seg" role="group" aria-label={t('mode.label')}>
+        <button className={`k-seg-btn${tab === 'solo' ? ' is-active' : ''}`} aria-pressed={tab === 'solo'} onClick={() => pickTab('solo')}>
+          {t('mode.solo')}
+        </button>
+        <button className={`k-seg-btn${tab === 'party' ? ' is-active' : ''}`} aria-pressed={tab === 'party'} onClick={() => pickTab('party')}>
+          {t('mode.party')}
+        </button>
+      </div>
+
+      {/* Party: erst die Art wählen … */}
+      {tab === 'party' && !partyPick && (
+        <div className="k-group">
+          <div className="k-list">
+            <button className="k-row k-party-option" onClick={onStartLocalParty}>
+              <span className="k-row-main">
+                <span className="k-row-title">{t('party.startLocal')}</span>
+                <span className="k-row-sub">{t('party.localSub')}</span>
+              </span>
+              <ChevronIcon className="k-chevron" />
+            </button>
+            {partyEnabled && (
+              <button className="k-row k-party-option" onClick={onStartOnlineParty}>
+                <span className="k-row-main">
+                  <span className="k-row-title">{t('party.startOnline')}</span>
+                  <span className="k-row-sub">{t('party.onlineSub')}</span>
+                </span>
+                <ChevronIcon className="k-chevron" />
+              </button>
+            )}
+            {partyEnabled && (
+              <button className="k-row k-party-option" onClick={onJoinParty}>
+                <span className="k-row-main">
+                  <span className="k-row-title">{t('party.join')}</span>
+                  <span className="k-row-sub">{t('party.joinSub')}</span>
+                </span>
+                <ChevronIcon className="k-chevron" />
+              </button>
+            )}
+          </div>
+          <p className="k-footnote">{t('party.intro')}</p>
+        </div>
+      )}
+
+      {/* … dann die Playlist dafür */}
+      {partyPick && (
+        <div className="k-banner" role="status">
+          <span className="k-banner-text">
             {partyBusy
               ? t('party.creating')
               : partyPickMode === 'online'
                 ? t('party.pickPlaylistOnline')
                 : t('party.pickPlaylist')}
           </span>
-          <button className="offline-link-btn" onClick={onCancelParty}>
+          <button className="k-text-btn" onClick={onCancelParty}>
             {t('party.cancel')}
           </button>
         </div>
-      ) : (
-        <div className="party-bar">
-          <span className="party-bar-text">🎉 {t('party.barTitle')}</span>
-          <div className="party-bar-actions">
-            <button className="btn btn-primary party-bar-btn" onClick={onStartLocalParty}>
-              {t('party.startLocal')}
-            </button>
-            {partyEnabled && (
-              <button className="btn btn-ghost party-bar-btn" onClick={onStartOnlineParty}>
-                {t('party.startOnline')}
-              </button>
-            )}
-            {partyEnabled && (
-              <button className="btn btn-ghost party-bar-btn" onClick={onJoinParty}>
-                {t('party.join')}
-              </button>
-            )}
-          </div>
-        </div>
       )}
 
-      {/* Eigene Playlists + Erstellen */}
-      <div className="offline-section-row">
-        <h3 className="offline-section">{t('offline.sectionMine')}</h3>
-        {!partyPick && (
-          <div className="offline-section-tools">
-            {userPlaylists.length > 0 && (
-              <button className="offline-link-btn" onClick={onExport}>
-                <span aria-hidden="true">⬇️</span> {t('offline.export')}
-              </button>
-            )}
-            <button className="offline-link-btn" onClick={() => fileRef.current?.click()}>
-              <span aria-hidden="true">⬆️</span> {t('offline.import')}
-            </button>
-          </div>
-        )}
-      </div>
-      <input
-        ref={fileRef}
-        type="file"
-        accept="application/json,.json"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0]
-          if (f) onImportFile(f)
-          e.target.value = ''
-        }}
-      />
-      <ul className="offline-grid">
-        {!partyPick && (
-          <li>
-            <button className="offline-card offline-card-create" onClick={onNew}>
-              <div className="offline-cover offline-cover-custom">
-                <span className="offline-cover-emoji" aria-hidden="true">＋</span>
-              </div>
-              <div className="offline-card-info">
-                <span className="offline-card-name">{t('offline.newList')}</span>
-                <span className="offline-card-desc">{t('offline.custom.hint')}</span>
-              </div>
-            </button>
-          </li>
-        )}
-
-        {userPlaylists.map((pl) => (
-          <li key={pl.id}>
-            <div className="offline-card offline-card-user">
-              <button className="offline-card-hit" onClick={() => onStartUser(pl)} title={pl.name}>
-                <div className="offline-cover offline-cover-mine">
-                  <span className="offline-cover-emoji">🎵</span>
-                  <span className="offline-card-badge">{pl.songs.length}</span>
-                </div>
-                <div className="offline-card-info">
-                  <span className="offline-card-name">{pl.name}</span>
-                  <span className="offline-card-desc">
-                    {pl.songs.length} {t(pl.songs.length === 1 ? 'common.song' : 'common.songs')}
-                  </span>
-                </div>
-              </button>
+      {showLists && (
+        <>
+          {(!partyPick || userPlaylists.length > 0) && (
+          <div className="k-group">
+            <div className="k-group-head">
+              <h2 className="k-section">{t('offline.sectionMine')}</h2>
               {!partyPick && (
-              <div className="offline-card-tools">
-                <button
-                  className="offline-tool"
-                  onClick={() => onShareUser(pl)}
-                  aria-label={t('offline.share')}
-                  title={t('offline.share')}
-                >
-                  <span aria-hidden="true">🔗</span>
-                </button>
-                <button
-                  className="offline-tool"
-                  onClick={() => onEditUser(pl)}
-                  aria-label={t('offline.edit')}
-                  title={t('offline.edit')}
-                >
-                  <span aria-hidden="true">✏️</span>
-                </button>
-                <button
-                  className="offline-tool"
-                  onClick={() => {
-                    if (window.confirm(t('offline.deleteConfirm', { name: pl.name }))) {
-                      onDeleteUser(pl.id)
-                    }
-                  }}
-                  aria-label={t('offline.delete')}
-                  title={t('offline.delete')}
-                >
-                  <span aria-hidden="true">🗑️</span>
-                </button>
-              </div>
+                <span className="k-group-tools">
+                  {userPlaylists.length > 0 && (
+                    <button className="k-text-btn" onClick={onExport}>
+                      {t('offline.export')}
+                    </button>
+                  )}
+                  <button className="k-text-btn" onClick={() => fileRef.current?.click()}>
+                    {t('offline.import')}
+                  </button>
+                </span>
               )}
             </div>
-          </li>
-        ))}
-      </ul>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) onImportFile(f)
+                e.target.value = ''
+              }}
+            />
+            <ul className="k-list">
+              {!partyPick && (
+                <li>
+                  <button className="k-row k-row-tint k-create" onClick={onNew}>
+                    <PlusIcon className="k-row-icon" />
+                    <span className="k-row-main">
+                      <span className="k-row-title">{t('offline.newList')}</span>
+                    </span>
+                  </button>
+                </li>
+              )}
+              {userPlaylists.map((pl) => (
+                <li key={pl.id} className="k-row-wrap">
+                  <button className="k-row k-playlist k-playlist-user" onClick={() => onStartUser(pl)}>
+                    <span className="k-row-main">
+                      <span className="k-row-title">{pl.name}</span>
+                      <span className="k-row-sub">
+                        {pl.songs.length} {t(pl.songs.length === 1 ? 'common.song' : 'common.songs')}
+                      </span>
+                    </span>
+                    {partyPick && <ChevronIcon className="k-chevron" />}
+                  </button>
+                  {!partyPick && (
+                    <span className="k-row-tools">
+                      <button className="k-tool" onClick={() => onShareUser(pl)} aria-label={t('offline.share')} title={t('offline.share')}>
+                        <ShareIcon className="k-tool-icon" />
+                      </button>
+                      <button className="k-tool" onClick={() => onEditUser(pl)} aria-label={t('offline.edit')} title={t('offline.edit')}>
+                        <PencilIcon className="k-tool-icon" />
+                      </button>
+                      <button
+                        className="k-tool"
+                        onClick={() => {
+                          if (window.confirm(t('offline.deleteConfirm', { name: pl.name }))) onDeleteUser(pl.id)
+                        }}
+                        aria-label={t('offline.delete')}
+                        title={t('offline.delete')}
+                      >
+                        <TrashIcon className="k-tool-icon" />
+                      </button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+          )}
 
-      {/* Fertige Playlists */}
-      <h3 className="offline-section">{t('offline.sectionReady')}</h3>
-      <ul className="offline-grid">
-        {KARAOKE_PRESETS.map((preset) => {
-          const name = t(`offline.preset.${preset.id}`)
-          return (
-            <li key={preset.id}>
-              <button
-                className="offline-card"
-                onClick={() => onStart(name, parseList(preset.songs.join('\n'), false), `preset:${preset.id}`)}
-                title={name}
-              >
-                <div className={`offline-cover offline-cover-${preset.id}`}>
-                  <span className="offline-cover-emoji">{preset.emoji}</span>
-                  <span className="offline-card-badge">{preset.songs.length}</span>
-                </div>
-                <div className="offline-card-info">
-                  <span className="offline-card-name">{name}</span>
-                  <span className="offline-card-desc">{t(`offline.desc.${preset.id}`)}</span>
-                </div>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+          <div className="k-group">
+            <h2 className="k-section">{t('offline.sectionReady')}</h2>
+            <ul className="k-list">
+              {KARAOKE_PRESETS.map((preset) => {
+                const name = t(`offline.preset.${preset.id}`)
+                return (
+                  <li key={preset.id}>
+                    <button
+                      className="k-row k-playlist"
+                      onClick={() => onStart(name, parseList(preset.songs.join('\n'), false), `preset:${preset.id}`)}
+                    >
+                      <span className="k-row-main">
+                        <span className="k-row-title">{name}</span>
+                        <span className="k-row-sub">{t(`offline.desc.${preset.id}`)}</span>
+                      </span>
+                      <span className="k-row-value">{preset.songs.length}</span>
+                      <ChevronIcon className="k-chevron" />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        </>
+      )}
     </section>
   )
 }

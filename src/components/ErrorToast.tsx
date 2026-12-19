@@ -1,4 +1,5 @@
 import { useI18n } from '../i18n/i18n'
+import { CloseIcon } from './icons'
 
 interface ErrorToastProps {
   message: string
@@ -12,7 +13,7 @@ export function ErrorToast({ message, onDismiss }: ErrorToastProps) {
     <div className="toast" role="alert">
       <span className="toast-text">{message}</span>
       <button className="toast-close" onClick={onDismiss} aria-label={t('common.dismiss')}>
-        <span aria-hidden="true">✕</span>
+        <CloseIcon className="toast-close-icon" />
       </button>
     </div>
   )

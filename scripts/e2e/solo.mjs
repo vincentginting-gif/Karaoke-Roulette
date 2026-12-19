@@ -1,14 +1,16 @@
-// Solo/Offline: Raster, Spin, Ergebnis (Karaoke-Link), Zurück-Navigation.
+// Solo/Offline: Start-Listen, Spin, Ergebnis (Karaoke-Link), Zurück-Navigation.
 import { BASE, launch, newDevice, check, finish, openOffline } from './lib.mjs'
 
 const b = await launch()
 const p = await newDevice(b)
 await openOffline(p)
-const cols = await p.$eval('.offline-grid', (el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)
-check(cols === 2, `Handy: Playlist-Raster zweispaltig (${cols})`)
-check((await p.locator('.party-bar').count()) === 1, 'Party-Leiste sichtbar')
+check((await p.locator('.k-seg-btn').count()) === 2, 'Umschalter „Allein / Party" sichtbar')
+check((await p.locator('.k-playlist').count()) >= 6, 'fertige Playlists als Liste')
+await p.getByRole('button', { name: 'Party', exact: true }).click()
+check((await p.locator('.k-party-option').count()) >= 1, 'Party-Tab zeigt die Party-Arten')
+await p.getByRole('button', { name: 'Allein', exact: true }).click()
 
-await p.locator('.offline-card:not(.offline-card-create)').first().click()
+await p.locator('.k-playlist').first().click()
 const skip = p.getByRole('button', { name: /Trotzdem spinnen/i })
 await skip.click({ timeout: 2000 }).catch(() => {})
 await p.waitForSelector('.btn-spin', { timeout: 8000 })
@@ -37,7 +39,7 @@ await p.reload({ waitUntil: 'networkidle' }) // jetzt kontrolliert der SW die Se
 check(await p.evaluate(() => Boolean(navigator.serviceWorker?.controller)), 'Service Worker aktiv')
 await p.context().setOffline(true)
 await p.reload({ waitUntil: 'domcontentloaded' })
-await p.waitForSelector('.welcome, .offline-grid, .btn-spin', { timeout: 8000 })
+await p.waitForSelector('.welcome, .k-seg, .btn-spin', { timeout: 8000 })
 check(true, 'App startet offline (aus dem Cache)')
 await p.context().setOffline(false)
 check(p.errors.length === 0, `keine JS-Fehler (${p.errors.join(' | ')})`)
@@ -54,7 +56,7 @@ await q.addInitScript(() => {
 })
 await q.goto(BASE + '/', { waitUntil: 'networkidle' })
 await q.getByRole('button', { name: /Sofort loslegen|Start now|바로 시작/i }).click()
-await q.waitForSelector('.offline-grid', { timeout: 5000 })
+await q.waitForSelector('.k-seg', { timeout: 5000 })
 check(true, 'App läuft auch mit blockiertem Speicher')
 check(q.errors.length === 0, `keine JS-Fehler bei blockiertem Speicher (${q.errors.join(' | ')})`)
 await b.close()

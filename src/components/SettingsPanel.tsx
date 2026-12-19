@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useI18n } from '../i18n/i18n'
-import { ExternalIcon, MusicNoteIcon, SpotifyIcon, UndoIcon } from './icons'
+import { CloseIcon, ExternalIcon, MusicNoteIcon, SpotifyIcon, UndoIcon } from './icons'
 import { LanguageSwitcher } from './LanguageSwitcher'
 
 interface SettingsPanelProps {
@@ -118,7 +118,7 @@ export function SettingsPanel({
             {t('settings.title')}
           </h2>
           <button className="modal-close" onClick={onClose} aria-label={t('settings.close')}>
-            <span aria-hidden="true">✕</span>
+            <CloseIcon className="toast-close-icon" />
           </button>
         </div>
 

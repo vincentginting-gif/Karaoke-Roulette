@@ -53,7 +53,7 @@ export function finish(name) {
 export async function openOffline(page) {
   await page.goto(BASE + '/', { waitUntil: 'networkidle' })
   await page.getByRole('button', { name: /Sofort loslegen/i }).click()
-  await page.waitForSelector('.offline-grid')
+  await page.waitForSelector('.k-seg')
 }
 
 export async function addName(page, name) {
